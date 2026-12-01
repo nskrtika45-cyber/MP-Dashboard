@@ -241,6 +241,7 @@
   }
   .filter-bar .btn{flex-shrink:0;}
   .filter-field.date-field{min-width:150px;flex:0 1 160px;}
+  .filter-field.channel-field{min-width:210px;flex:0 1 250px;}
   .filter-field input[type=date]{
     padding:8px 11px;border:1px solid var(--border);border-radius:7px;font-size:13px;font-family:'Inter',sans-serif;
     color:var(--ink);background:#fff;width:100%;box-sizing:border-box;
@@ -527,6 +528,14 @@
         <label for="filterDateTo">To Date</label>
         <input type="date" id="filterDateTo">
       </div>
+      <div class="filter-field channel-field">
+        <label for="filterChannel">Sales Channel</label>
+        <select id="filterChannel">
+          <option value="">All Channels</option>
+          <option value="inhouse">In-house (other than Channel Partner)</option>
+          <option value="cp">Channel Partner</option>
+        </select>
+      </div>
       <button class="btn btn-ghost" id="filterClear">Clear filters</button>
       <span class="filter-busy" id="filterBusy" style="display:none;"><span class="spin"></span>Updating...</span>
     </div>
@@ -542,6 +551,7 @@
     <div class="kpi-grid" id="kpiGridMaster">
       <span id="kpiGrid" style="display:contents"></span>
       <span id="kpiGridSold" style="display:contents"></span>
+      <span id="kpiGridChannel" style="display:contents"></span>
       <span id="kpiGridAvail" style="display:contents"></span>
       <span id="kpiGridBookings" style="display:contents"></span>
       <span id="kpiGridAgreement" style="display:contents"></span>
@@ -1184,7 +1194,7 @@ async function tryLoadPublishedData(){
     RAW = newRAW;
     updateSectionVisibility();
     lastPublished = { at: meta.generatedAt, files: meta.sourceFiles || [] };
-    filterState = { project:[], fy:[], month:[], dateFrom:'', dateTo:'' };
+    filterState = { project:[], fy:[], month:[], dateFrom:'', dateTo:'', channel:'' };
     populateFilterOptions();
     applyFiltersAndRender();
     updateLastUpdatedBadge();
@@ -1258,7 +1268,7 @@ let RAW = {
 // project/fy/month are all arrays — Project, Financial Year and Month all support selecting more than
 // one value at once (see the multiselect widgets wired near the bottom of the file). An empty array
 // means "All", same as an empty string did before Project became multi-select.
-let filterState = { project: [], fy: [], month: [], dateFrom: '', dateTo: '' };
+let filterState = { project: [], fy: [], month: [], dateFrom: '', dateTo: '', channel: '' };
 let projectOptionsList = []; // [{value,label}] — current Project checkbox options, rebuilt by populateFilterOptions()
 let fyOptionsList = [];    // [{value,label}] — current Financial Year checkbox options, rebuilt by populateFilterOptions()
 let monthOptionsList = []; // [{value,label}] — current Month checkbox options, rebuilt by populateMonthOptions()
@@ -1323,6 +1333,7 @@ let collectionPeriodByProject = {};  // same, broken down by project
 // function for where it's populated. Every entry always reflects whatever's currently on screen.
 let soldUnitData = [];
 let availUnitData = [];
+let channelSplit = { cp: [], inhouse: [], hasSourceData: false }; // Sold units split by Sales Channel — see applyFiltersAndRender()
 let soldRecsAllTime = []; // Sold unit records, Project-only / full history — behind the "Sold value by financial year" chart's click drill-down
 let holdUnitData = []; // Hold-only unit records, for the "On Hold" tile's own drill-down (availUnitData above is now Available+Hold combined)
 // Enquiry Source / Source Sub Type lookup (Project+SubProject+UnitNo -> {sourceType, sourceSubType}),
@@ -1419,7 +1430,7 @@ document.getElementById('genBtn').addEventListener('click', async ()=>{
       RAW.cancellationRecords = [];
     }
     updateSectionVisibility();
-    filterState = { project: [], fy: [], month: [], dateFrom: '', dateTo: '' };
+    filterState = { project: [], fy: [], month: [], dateFrom: '', dateTo: '', channel: '' };
     populateFilterOptions();
     applyFiltersAndRender();
     const fileNames = [file1Data.name, file2Data.name, file3Data && file3Data.name, file4Data && file4Data.name, file5Data && file5Data.name, file6Data && file6Data.name, file7Data && file7Data.name].filter(Boolean);
@@ -2196,10 +2207,41 @@ function matchesDate(rec, dateField, fy, month){
   const fyInfo = financialYearOf(dateVal);
   return !!fyInfo && fy.includes(fyInfo.label);
 }
+// ---- Sales Channel: In-house vs Channel Partner ----
+// A unit's channel comes from its Enquiry Source in the Customer Details Report (matched on Project +
+// Sub Project + Unit No, same key withSource() uses). A source counts as Channel Partner when its text
+// matches the pattern below — edit CHANNEL_PARTNER_SOURCE_PATTERN to change what counts. Everything else,
+// including units with a blank/unmatched source, is In-house ("other than Channel Partner").
+const CHANNEL_PARTNER_SOURCE_PATTERN = /channel[\s\-_]*partner|broker|\bcp\b/i;
+function isChannelPartnerSource(src){ return CHANNEL_PARTNER_SOURCE_PATTERN.test(src || ''); }
+let _channelCache = {}, _channelCacheSrc = null;
+function channelOfRecord(rec){
+  if(_channelCacheSrc !== sourceByUnit){ _channelCache = {}; _channelCacheSrc = sourceByUnit; } // sourceByUnit is rebuilt every render pass
+  const key = rec.project+'|'+(rec.subProject||'').trim().toLowerCase()+'|'+String(rec.unitNo).trim();
+  let c = _channelCache[key];
+  if(c === undefined){
+    const m = sourceByUnit[key];
+    c = isChannelPartnerSource(m && m.sourceType) ? 'cp' : 'inhouse';
+    _channelCache[key] = c;
+  }
+  return c;
+}
+function channelLabelOf(rec){ return channelOfRecord(rec) === 'cp' ? 'Channel Partner' : 'In-house'; }
+function channelFilterActive(){ return !!filterState.channel; }
+function matchesChannel(rec){ return !filterState.channel || channelOfRecord(rec) === filterState.channel; }
 function filterFull(records, dateField){
-  return records.filter(r => matchesProject(r, filterState.project) && matchesDate(r, dateField, filterState.fy, filterState.month));
+  return records.filter(r => matchesProject(r, filterState.project) && matchesDate(r, dateField, filterState.fy, filterState.month) && matchesChannel(r));
 }
 function filterProjectOnly(records){
+  return records.filter(r => matchesProject(r, filterState.project) && matchesChannel(r));
+}
+// Same filters but IGNORING the Sales Channel: used for unsold stock (Available / Hold / Blocked units
+// have no customer yet, so no Enquiry Source and no channel) and for the Channel Partner vs In-house
+// split tiles, which always compare both channels side by side for the selected Project / period.
+function filterFullAnyChannel(records, dateField){
+  return records.filter(r => matchesProject(r, filterState.project) && matchesDate(r, dateField, filterState.fy, filterState.month));
+}
+function filterProjectOnlyAnyChannel(records){
   return records.filter(r => matchesProject(r, filterState.project));
 }
 function filterStockDict(dict, projects){
@@ -2244,7 +2286,8 @@ function wireMultiSelectToggle(wrapId){
 }
 function populateFilterOptions(){
   { const f = document.getElementById('filterDateFrom'), t = document.getElementById('filterDateTo');
-    if(f) f.value = filterState.dateFrom || ''; if(t) t.value = filterState.dateTo || ''; } // keep the date inputs in step with filterState after a fresh upload / reload
+    if(f) f.value = filterState.dateFrom || ''; if(t) t.value = filterState.dateTo || '';
+    const ch = document.getElementById('filterChannel'); if(ch) ch.value = filterState.channel || ''; } // keep the date inputs in step with filterState after a fresh upload / reload
   const projects = new Set();
   [RAW.customerRecords, RAW.stockUnitRecords, RAW.agreementRecords, RAW.collectionReceiptRecords, RAW.bookingRecords].forEach(arr=>{
     arr.forEach(r=> r.project && projects.add(r.project));
@@ -2339,10 +2382,17 @@ function applyFiltersAndRender(){
   // below, while also staying available on its own (holdUnitData) for a dedicated "On Hold" tile.
   const holdRecs = RAW.stockUnitRecords.filter(r=>r.status==='Hold');
   const soldFiltered = filterFull(soldRecs, 'bookingDate');           // respects Project + FY + Month
-  const availFiltered = filterProjectOnly(availRecs);                 // snapshot — Project only
-  const holdFiltered = filterProjectOnly(holdRecs);                   // snapshot — Project only
+  const availFiltered = filterProjectOnlyAnyChannel(availRecs);       // snapshot — Project only (unsold units have no channel)
+  const holdFiltered = filterProjectOnlyAnyChannel(holdRecs);         // snapshot — Project only (unsold units have no channel)
   const unsoldFiltered = availFiltered.concat(holdFiltered);          // "Unsold" = Available + Hold
   soldUnitData = soldFiltered; availUnitData = unsoldFiltered; holdUnitData = holdFiltered; // cached for the KPI drill-down modal
+  // Channel Partner vs In-house split of Sold units for the selected Project + FY + Month + Date (booking
+  // date basis, same as Sold Units) — deliberately NOT narrowed by the Sales Channel filter, so both
+  // channels always show side by side. Rows carry Enquiry Source / Sub Source for the drill-down.
+  {
+    const base = filterFullAnyChannel(soldRecs, 'bookingDate').map(withSource);
+    channelSplit = { cp: base.filter(r => channelOfRecord(r) === 'cp'), inhouse: base.filter(r => channelOfRecord(r) !== 'cp'), hasSourceData: Object.keys(sourceByUnit).length > 0 };
+  }
   // Project x Unit Type breakdown (Plot, 2BHK, 3BHK, ...) — Sold count respects Project + FY + Month
   // (same basis as soldFiltered above), Unsold (now Available + Hold) stays a Project-only snapshot
   // (same basis as unsoldFiltered) since unsold stock has no transaction date to filter by.
@@ -2398,8 +2448,8 @@ function applyFiltersAndRender(){
   // since Collection's own unit table (Sheet6) has no dates to match a FY/Month filter against.
   soldValueByProjectAllTime = aggregateStockValue(filterProjectOnly(soldRecs)).value;
   let stock = filterStockDict(RAW.stockDict, filterState.project);
-  if(dateFilterActive){
-    // Sheet2 has no dates at all, so its Sold Units/Area can't be narrowed by FY/Month — swap those
+  if(dateFilterActive || channelFilterActive()){
+    // Sheet2 has no dates (or channel) at all, so its Sold Units/Area can't be narrowed by FY/Month — swap those
     // two fields for counts derived from the (now date-filtered) Sheet1 unit records instead.
     // Available/Blocked stay as the Sheet2 snapshot since unsold stock has no transaction date.
     const merged = {};
@@ -2580,11 +2630,13 @@ function renderFilterSummary(){
     chips.push(filterState.dateFrom && filterState.dateTo ? `${fmt(filterState.dateFrom)} to ${fmt(filterState.dateTo)}`
       : filterState.dateFrom ? `From ${fmt(filterState.dateFrom)}` : `Up to ${fmt(filterState.dateTo)}`);
   }
+  if(filterState.channel) chips.push(filterState.channel === 'cp' ? 'Channel Partner' : 'In-house');
   const el = document.getElementById('filterSummary');
   if(!chips.length){ el.style.display='none'; el.innerHTML=''; return; }
   el.style.display='flex';
   el.innerHTML = chips.map(c=>`<span class="filter-chip">${c}</span>`).join('') +
-    `<span class="filter-note">Applies to booking-dated activity. Unsold inventory and the Collection unit table stay at full history for the selected project. "By financial year" trend charts always show the full timeline for the selected project.</span>`;
+    `<span class="filter-note">Applies to booking-dated activity. Unsold inventory and the Collection unit table stay at full history for the selected project. "By financial year" trend charts always show the full timeline for the selected project.</span>` +
+    (filterState.channel ? `<span class="filter-note">Sales Channel applies to everything that has a customer (sales, bookings, agreements, collections, outstanding, cancellations). Unsold stock has no channel, so it stays unchanged.</span>` : '');
 }
 // Applying a filter re-derives every KPI/table/chart from RAW and redraws all 19 Chart.js
 // instances (destroy + recreate each) — real work that, at current data volumes, is heavy enough
@@ -2628,6 +2680,10 @@ document.getElementById('filterMonthPanel').addEventListener('change', function(
   updateMultiSelectButtonLabel('filterMonthBtn', monthOptionsList, filterState.month, 'All Months');
   deferHeavyRender(()=> applyFiltersAndRender());
 });
+document.getElementById('filterChannel').addEventListener('change', function(){
+  filterState.channel = this.value;
+  deferHeavyRender(()=> applyFiltersAndRender());
+});
 ['filterDateFrom','filterDateTo'].forEach(id=>{
   document.getElementById(id).addEventListener('change', function(){
     let from = document.getElementById('filterDateFrom').value, to = document.getElementById('filterDateTo').value;
@@ -2642,13 +2698,14 @@ document.addEventListener('click', ()=>{
   document.querySelectorAll('.multiselect.open').forEach(w=>w.classList.remove('open'));
 });
 document.getElementById('filterClear').addEventListener('click', function(){
-  filterState = { project:[], fy:[], month:[], dateFrom:'', dateTo:'' };
+  filterState = { project:[], fy:[], month:[], dateFrom:'', dateTo:'', channel:'' };
   renderMultiSelectOptions('filterProjectPanel', projectOptionsList, filterState.project);
   updateMultiSelectButtonLabel('filterProjectBtn', projectOptionsList, filterState.project, 'All Projects');
   renderMultiSelectOptions('filterFYPanel', fyOptionsList, filterState.fy);
   updateMultiSelectButtonLabel('filterFYBtn', fyOptionsList, filterState.fy, 'All Financial Years');
   document.getElementById('filterDateFrom').value = '';
   document.getElementById('filterDateTo').value = '';
+  document.getElementById('filterChannel').value = '';
   deferHeavyRender(()=>{ populateMonthOptions(); applyFiltersAndRender(); });
 });
 /* ============ FORMATTING ============ */
@@ -2977,6 +3034,33 @@ function renderSoldPage(){
     // uploads that predate it just don't get this tile, same pattern as In Abeyance/Total Cancellation.
     ...(hasTotalFlatCost ? [{lbl:'Total Booking Value including Govt Charges', key:'totalFlatCost', val: fmtINRCr(displayTotalFlatCostSum), sub: totalFlatCostSub}] : []),
   ].map(c=>`<div class="kpi" data-drill="${c.key}"><div class="lbl">${c.lbl}</div><div class="val num">${c.val}</div><div class="sub">${c.sub}</div></div>`).join('');
+  // ---- Channel Partner vs In-house split tiles (always both channels, for the selected Project / period) ----
+  {
+    const cp = channelSplit.cp, ih = channelSplit.inhouse;
+    const sum = rows => rows.reduce((a,r)=>a+(r.amount||0),0);
+    const cpVal = sum(cp), ihVal = sum(ih), totUnits = cp.length + ih.length, totVal = cpVal + ihVal;
+    const pct = (n, d) => d ? (n/d*100).toFixed(1)+'%' : '0%';
+    kpiDrillData.channelCP = cp; kpiDrillData.channelInHouse = ih;
+    // How each Enquiry Source in the data is classified — lets CHANNEL_PARTNER_SOURCE_PATTERN be
+    // checked against the real values at a glance.
+    const srcMap = {};
+    cp.concat(ih).forEach(r=>{
+      const k = (r.sourceType || '').trim() || '(blank)';
+      if(!srcMap[k]) srcMap[k] = { sourceType: k, channel: channelLabelOf(r), units: 0, value: 0 };
+      srcMap[k].units += 1; srcMap[k].value += (r.amount||0);
+    });
+    kpiDrillData.channelSources = Object.values(srcMap).sort((a,b)=>b.value-a.value);
+    const noSrc = !channelSplit.hasSourceData ? ' &middot; Enquiry Source not found in the Customer Details Report, so all sales show as In-house' : '';
+    document.getElementById('kpiGridChannel').innerHTML =
+      `<div class="kpi-group-label">Sales by channel &mdash; Channel Partner vs In-house (sold units for the selected Project / period)</div>` +
+      [
+        {lbl:'Channel Partner Sold Units', key:'channelCP', val: fmtNum(cp.length), sub: `${pct(cp.length, totUnits)} of ${fmtNum(totUnits)} sold units`},
+        {lbl:'Channel Partner Sales Value', key:'channelCP', val: fmtINRCr(cpVal), sub: `${pct(cpVal, totVal)} of total sales value`},
+        {lbl:'In-house Sold Units', key:'channelInHouse', val: fmtNum(ih.length), sub: `${pct(ih.length, totUnits)} of ${fmtNum(totUnits)} sold units &middot; other than Channel Partner`},
+        {lbl:'In-house Sales Value', key:'channelInHouse', val: fmtINRCr(ihVal), sub: `${pct(ihVal, totVal)} of total sales value`},
+        {lbl:'Enquiry Sources', key:'channelSources', val: fmtNum(kpiDrillData.channelSources.length), sub: 'Click to see which sources count as Channel Partner' + noSrc},
+      ].map(c=>`<div class="kpi" data-drill="${c.key}"><div class="lbl">${c.lbl}</div><div class="val num">${c.val}</div><div class="sub">${c.sub}</div></div>`).join('');
+  }
   const navy = getComputedStyle(document.documentElement).getPropertyValue('--navy').trim();
   const teal = getComputedStyle(document.documentElement).getPropertyValue('--teal').trim();
   // Sold value by project (top 15)
@@ -3784,7 +3868,7 @@ function renderTable(){
   const search = document.getElementById('searchBox').value.trim().toLowerCase();
   const hideEmpty = document.getElementById('hideEmpty').checked;
   const periodActive = periodFilterActive();
-  let rows = masterData.filter(m => m.project.toLowerCase().includes(search) && (!hideEmpty || m.totalUnits>0) && (!periodActive || m.soldUnits>0));
+  let rows = masterData.filter(m => m.project.toLowerCase().includes(search) && (!hideEmpty || m.totalUnits>0) && ((!periodActive && !channelFilterActive()) || m.soldUnits>0));
   rows.sort((a,b)=>{
     let av = a[sortState.key], bv = b[sortState.key];
     if(typeof av === 'string' || typeof bv === 'string'){
@@ -3972,6 +4056,25 @@ const KPI_DRILL_COLUMNS = {
     {key:'amount', label:'Amount', fmt:fmtINRCr},
     {key:'status', label:'Status', align:'left'},
   ],
+  channelUnit: [ // Channel Partner / In-house sold-unit tiles
+    {key:'project', label:'Project', align:'left'},
+    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
+    {key:'subProject', label:'Sub Project', align:'left'},
+    {key:'unitNo', label:'Unit No', align:'left'},
+    {key:'unitType', label:'Unit Type', align:'left'},
+    {key:'area', label:'Area (sq.ft)', fmt:fmtNum},
+    {key:'bookingDate', label:'Booking Date', align:'left'},
+    {key:'amount', label:'Amount', fmt:fmtINRCr},
+    {key:'channel', label:'Channel', align:'left', compute: r => channelLabelOf(r)},
+    {key:'sourceType', label:'Enquiry Source', align:'left'},
+    {key:'sourceSubType', label:'Source Sub Type', align:'left'},
+  ],
+  channelSources: [ // Enquiry Sources tile — how each source is classified
+    {key:'sourceType', label:'Enquiry Source', align:'left'},
+    {key:'channel', label:'Counted as', align:'left'},
+    {key:'units', label:'Sold Units', fmt:fmtNum},
+    {key:'value', label:'Sales Value', fmt:fmtINRCr},
+  ],
   stockUnitAvail: [ // Unsold (Units/Listed/MSP/Area/Avg Rate) AND On Hold tiles — adds the MSP figure
     // alongside the Listed amount so a single click-through shows both prices for every unsold/hold
     // unit at once. Older uploads without the MSP column just render '—' / a blank export cell here,
@@ -4152,6 +4255,9 @@ function getKpiDrillConfig(key){
     case 'possessionGiven': return { columns: KPI_DRILL_COLUMNS.possessionGiven, rows: kpiDrillData.possessionGiven || [] };
     case 'deedHandover': return { columns: KPI_DRILL_COLUMNS.deedHandover, rows: kpiDrillData.deedHandover || [] };
     case 'unitTypeWise': return { columns: KPI_DRILL_COLUMNS.unitTypeWise, rows: unitTypeWiseData };
+    case 'channelCP': return { columns: KPI_DRILL_COLUMNS.channelUnit, rows: kpiDrillData.channelCP || [] };
+    case 'channelInHouse': return { columns: KPI_DRILL_COLUMNS.channelUnit, rows: kpiDrillData.channelInHouse || [] };
+    case 'channelSources': return { columns: KPI_DRILL_COLUMNS.channelSources, rows: kpiDrillData.channelSources || [] };
     default: return null;
   }
 }
@@ -4228,7 +4334,7 @@ const CHART_DRILL = {
     // Blocked units are counted from the Stock Summary's project-summary sheet; the unit-level sheet
     // only lists them if the export gives them their own status, so say so plainly when none are listed.
     return { title:'Blocked units', columns: KPI_DRILL_COLUMNS.stockUnitAvail,
-      rows: filterProjectOnly(RAW.stockUnitRecords.filter(r => /block/i.test(r.status || ''))),
+      rows: filterProjectOnlyAnyChannel(RAW.stockUnitRecords.filter(r => /block/i.test(r.status || ''))),
       emptyMsg: 'Blocked units are counted in the Stock Summary project totals, but the unit-level sheet of the uploaded report does not list them individually.' };
   },
   chartSoldAvailArea: (label, ds) => ds === 'Sold'
