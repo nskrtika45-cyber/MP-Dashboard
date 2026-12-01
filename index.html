@@ -1333,15 +1333,26 @@ let collectionPeriodByProject = {};  // same, broken down by project
 // function for where it's populated. Every entry always reflects whatever's currently on screen.
 let soldUnitData = [];
 let availUnitData = [];
-let channelSplit = { cp: [], inhouse: [], hasSourceData: false }; // Sold units split by Sales Channel — see applyFiltersAndRender()
+let channelSplit = { cp: [], inhouse: [], hasSourceData: false, custRows: 0, custValue: 0, gap: [] }; // Sold units split by Sales Channel — see applyFiltersAndRender()
 let soldRecsAllTime = []; // Sold unit records, Project-only / full history — behind the "Sold value by financial year" chart's click drill-down
 let holdUnitData = []; // Hold-only unit records, for the "On Hold" tile's own drill-down (availUnitData above is now Available+Hold combined)
 // Enquiry Source / Source Sub Type lookup (Project+SubProject+UnitNo -> {sourceType, sourceSubType}),
 // built fresh in applyFiltersAndRender() from the Customer Details Report and read by withSource()
 // below — top-level globals so renderCollectionPage() (a separate top-level function) can see them too.
 let sourceByUnit = {};
+let sourceByProjUnit = {}; // fallback: Project + Unit No only (Sub Project spelled differently between reports); null = ambiguous
+// Unit numbers are normalised before matching across reports: case, spaces and the "MP" prefix the Customer
+// Details Report puts on some units (e.g. "MP34/0010") are ignored.
+function normUnitNo(u){ return String(u == null ? '' : u).trim().toUpperCase().replace(/\s+/g,'').replace(/^MP(?=\d)/,''); }
+function sourceKeyOf(r){ return r.project+'|'+(r.subProject||'').trim().toLowerCase()+'|'+normUnitNo(r.unitNo); }
+function sourceMatchOf(r){
+  const m = sourceByUnit[sourceKeyOf(r)];
+  if(m) return m;
+  const f = sourceByProjUnit[r.project+'|'+normUnitNo(r.unitNo)];
+  return f || null;
+}
 function withSource(r){
-  const match = sourceByUnit[r.project+'|'+(r.subProject||'').trim().toLowerCase()+'|'+String(r.unitNo).trim()];
+  const match = sourceMatchOf(r);
   return { ...r, sourceType: (match && match.sourceType) || '', sourceSubType: (match && match.sourceSubType) || '' };
 }
 let agreementSignedRows = [];
@@ -2217,10 +2228,10 @@ function isChannelPartnerSource(src){ return CHANNEL_PARTNER_SOURCE_PATTERN.test
 let _channelCache = {}, _channelCacheSrc = null;
 function channelOfRecord(rec){
   if(_channelCacheSrc !== sourceByUnit){ _channelCache = {}; _channelCacheSrc = sourceByUnit; } // sourceByUnit is rebuilt every render pass
-  const key = rec.project+'|'+(rec.subProject||'').trim().toLowerCase()+'|'+String(rec.unitNo).trim();
+  const key = sourceKeyOf(rec);
   let c = _channelCache[key];
   if(c === undefined){
-    const m = sourceByUnit[key];
+    const m = sourceMatchOf(rec);
     c = isChannelPartnerSource(m && m.sourceType) ? 'cp' : 'inhouse';
     _channelCache[key] = c;
   }
@@ -2366,10 +2377,16 @@ function applyFiltersAndRender(){
   // dashboard is reloaded from Firestore. sourceByUnit is a top-level global (see withSource() below) —
   // renderCollectionPage(), which actually applies it to the cancellation drill-down rows, is a separate
   // top-level function from this one and can't see a plain local const declared in here.
-  sourceByUnit = {};
+  sourceByUnit = {}; sourceByProjUnit = {};
   RAW.customerRecords.forEach(r=>{
     if(!r.sourceType && !r.sourceSubType) return;
-    sourceByUnit[r.project+'|'+(r.subProject||'').trim().toLowerCase()+'|'+String(r.unitNo).trim()] = { sourceType: r.sourceType||'', sourceSubType: r.sourceSubType||'' };
+    const entry = { sourceType: r.sourceType||'', sourceSubType: r.sourceSubType||'' };
+    // an Active booking wins over an earlier Cancelled one on the same unit (re-sold units appear twice)
+    const k = sourceKeyOf(r);
+    if(!sourceByUnit[k] || r.status !== 'Cancelled') sourceByUnit[k] = entry;
+    const pk = r.project+'|'+normUnitNo(r.unitNo);
+    if(pk in sourceByProjUnit){ if(sourceByProjUnit[pk] && sourceByProjUnit[pk].sourceType !== entry.sourceType) sourceByProjUnit[pk] = null; }
+    else sourceByProjUnit[pk] = entry;
   });
   // ---- Sold-side vs Available-side of Stock Summary Sheet1 ----
   const soldRecs = RAW.stockUnitRecords.filter(r=>r.status==='Sold').map(r=>{
@@ -2392,6 +2409,17 @@ function applyFiltersAndRender(){
   {
     const base = filterFullAnyChannel(soldRecs, 'bookingDate').map(withSource);
     channelSplit = { cp: base.filter(r => channelOfRecord(r) === 'cp'), inhouse: base.filter(r => channelOfRecord(r) !== 'cp'), hasSourceData: Object.keys(sourceByUnit).length > 0 };
+    // Reconciliation against the Customer Details Report itself: every Channel Partner row there (same
+    // Project / FY / Month / Date filters) that is NOT among the Channel Partner sold units above, with the reason.
+    const cpKeys = new Set(channelSplit.cp.map(sourceKeyOf));
+    const custCP = filterFullAnyChannel(RAW.customerRecords, 'bookingDate').filter(r => isChannelPartnerSource(r.sourceType));
+    const val = r => (r.after||0) * (r.area||0);
+    channelSplit.custRows = custCP.length;
+    channelSplit.custValue = custCP.reduce((a,r)=>a+val(r),0);
+    channelSplit.gap = custCP.filter(r => !cpKeys.has(sourceKeyOf(r))).map(r => ({
+      ...r, value: val(r),
+      reason: r.status === 'Cancelled' ? 'Cancelled booking (not in Sold stock)' : 'Not matched to a Sold unit in the Stock Summary report'
+    }));
   }
   // Project x Unit Type breakdown (Plot, 2BHK, 3BHK, ...) — Sold count respects Project + FY + Month
   // (same basis as soldFiltered above), Unsold (now Available + Hold) stays a Project-only snapshot
@@ -3049,6 +3077,9 @@ function renderSoldPage(){
       if(!srcMap[k]) srcMap[k] = { sourceType: k, channel: channelLabelOf(r), units: 0, value: 0 };
       srcMap[k].units += 1; srcMap[k].value += (r.amount||0);
     });
+    kpiDrillData.channelGap = channelSplit.gap;
+    const gapCancelled = channelSplit.gap.filter(r => r.status === 'Cancelled').length;
+    const gapValue = channelSplit.gap.reduce((a,r)=>a+r.value,0);
     kpiDrillData.channelSources = Object.values(srcMap).sort((a,b)=>b.value-a.value);
     const noSrc = !channelSplit.hasSourceData ? ' &middot; Enquiry Source not found in the Customer Details Report, so all sales show as In-house' : '';
     document.getElementById('kpiGridChannel').innerHTML =
@@ -3058,6 +3089,7 @@ function renderSoldPage(){
         {lbl:'Channel Partner Sales Value', key:'channelCP', val: fmtINRCr(cpVal), sub: `${pct(cpVal, totVal)} of total sales value`},
         {lbl:'In-house Sold Units', key:'channelInHouse', val: fmtNum(ih.length), sub: `${pct(ih.length, totUnits)} of ${fmtNum(totUnits)} sold units &middot; other than Channel Partner`},
         {lbl:'In-house Sales Value', key:'channelInHouse', val: fmtINRCr(ihVal), sub: `${pct(ihVal, totVal)} of total sales value`},
+        {lbl:'Channel Partner rows not in Sales Value', key:'channelGap', val: fmtNum(channelSplit.gap.length), sub: `${fmtINRCr(gapValue)} &middot; Customer Details Report has ${fmtNum(channelSplit.custRows)} Channel Partner rows (${fmtINRCr(channelSplit.custValue)}, rate x area); ${fmtNum(gapCancelled)} cancelled, ${fmtNum(channelSplit.gap.length-gapCancelled)} not matched to a sold unit`},
         {lbl:'Enquiry Sources', key:'channelSources', val: fmtNum(kpiDrillData.channelSources.length), sub: 'Click to see which sources count as Channel Partner' + noSrc},
       ].map(c=>`<div class="kpi" data-drill="${c.key}"><div class="lbl">${c.lbl}</div><div class="val num">${c.val}</div><div class="sub">${c.sub}</div></div>`).join('');
   }
@@ -4069,6 +4101,17 @@ const KPI_DRILL_COLUMNS = {
     {key:'sourceType', label:'Enquiry Source', align:'left'},
     {key:'sourceSubType', label:'Source Sub Type', align:'left'},
   ],
+  channelGap: [ // Customer Details Report Channel Partner rows that are not part of the Channel Partner sold units
+    {key:'project', label:'Project', align:'left'},
+    {key:'subProject', label:'Sub Project', align:'left'},
+    {key:'unitNo', label:'Unit No', align:'left'},
+    {key:'bookingDate', label:'Booking Date', align:'left'},
+    {key:'status', label:'Status', align:'left'},
+    {key:'value', label:'Value (rate x area)', fmt:fmtINRCr},
+    {key:'sourceType', label:'Enquiry Source', align:'left'},
+    {key:'sourceSubType', label:'Source Sub Type', align:'left'},
+    {key:'reason', label:'Why not in Sales Value', align:'left'},
+  ],
   channelSources: [ // Enquiry Sources tile — how each source is classified
     {key:'sourceType', label:'Enquiry Source', align:'left'},
     {key:'channel', label:'Counted as', align:'left'},
@@ -4257,6 +4300,7 @@ function getKpiDrillConfig(key){
     case 'unitTypeWise': return { columns: KPI_DRILL_COLUMNS.unitTypeWise, rows: unitTypeWiseData };
     case 'channelCP': return { columns: KPI_DRILL_COLUMNS.channelUnit, rows: kpiDrillData.channelCP || [] };
     case 'channelInHouse': return { columns: KPI_DRILL_COLUMNS.channelUnit, rows: kpiDrillData.channelInHouse || [] };
+    case 'channelGap': return { columns: KPI_DRILL_COLUMNS.channelGap, rows: kpiDrillData.channelGap || [] };
     case 'channelSources': return { columns: KPI_DRILL_COLUMNS.channelSources, rows: kpiDrillData.channelSources || [] };
     default: return null;
   }
