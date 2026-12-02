@@ -324,6 +324,9 @@
   .modal-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 22px;border-bottom:1px solid var(--border);}
   .modal-header h3{margin:0 0 4px;font-family:'Fraunces',serif;font-size:19px;color:var(--navy);}
   .modal-sub{font-size:12.5px;color:var(--muted);}
+  .modal-views{display:flex;gap:6px;flex-wrap:wrap;padding:10px 24px 0;}
+  .modal-views button{border:1px solid var(--border);background:#fff;color:var(--ink);font:600 12.5px 'Inter',sans-serif;padding:6px 14px;border-radius:999px;cursor:pointer;}
+  .modal-views button.active{background:var(--navy);border-color:var(--navy);color:#fff;}
   .modal-close{appearance:none;border:none;background:transparent;font-size:22px;line-height:1;color:var(--muted);cursor:pointer;padding:2px 6px;border-radius:6px;flex-shrink:0;}
   .modal-close:hover{background:var(--navy-pale);color:var(--navy);}
   .modal-body{overflow:auto;padding:0 22px;flex:1;}
@@ -765,6 +768,7 @@
       </div>
       <button type="button" class="modal-close" id="kpiDrillClose" aria-label="Close">&times;</button>
     </div>
+    <div class="modal-views" id="kpiDrillViews" style="display:none"></div>
     <div class="modal-body">
       <table class="modal-table">
         <thead><tr id="kpiDrillThead"></tr></thead>
@@ -1278,6 +1282,7 @@ let fyData = [];
 let cancelDiscountFYData = [];
 let agreementData = [];
 let collectionData = [];
+let collectionReceiptRows = []; // dated receipts behind Total Collected (Project/FY/Month/Date/Channel filtered) — month-wise / date-wise views
 let collectionFYData = [];
 let outstandingData = [];
 let genuineCancelledUnits = 0, genuineCancelledValue = 0, genuineCancelledArea = 0;
@@ -2566,6 +2571,7 @@ function applyFiltersAndRender(){
   // actually move when you pick a financial year.
   const collectionReceiptsFiltered = filterFull(RAW.collectionReceiptRecords, 'date');
   collectionData = aggregateCollectionByUnit(collectionReceiptsFiltered);
+  collectionReceiptRows = collectionReceiptsFiltered;
   collectionPeriodTotal = collectionReceiptsFiltered.reduce((a,r)=>a+r.amount,0);
   collectionPeriodByProject = {};
   collectionReceiptsFiltered.forEach(r=>{ collectionPeriodByProject[r.project] = (collectionPeriodByProject[r.project]||0) + r.amount; });
@@ -4287,7 +4293,7 @@ function getKpiDrillConfig(key){
     case 'yetToRegister': return { columns: KPI_DRILL_COLUMNS.yetToRegister, rows: kpiDrillData.yetToRegister || [] };
     case 'agreementSigned': return { columns: KPI_DRILL_COLUMNS.agreement, rows: agreementSignedRows };
     case 'agreementRegistered': return { columns: KPI_DRILL_COLUMNS.agreement, rows: agreementRegisteredRows };
-    case 'collectionTotal': return { columns: KPI_DRILL_COLUMNS.collection, rows: kpiDrillData.collectionTotal || [] };
+    case 'collectionTotal': { const views = buildCollectionViews(); return { columns: views[0].columns, rows: views[0].rows, views }; }
     case 'outstanding': return { columns: KPI_DRILL_COLUMNS.outstanding, rows: outstandingData };
     case 'outstandingEstimate': return { columns: KPI_DRILL_COLUMNS.outstandingEstimate, rows: kpiDrillData.outstandingEstimate || [] };
     case 'inAbeyance': return { columns: KPI_DRILL_COLUMNS.outstanding, rows: kpiDrillData.inAbeyance || [] };
@@ -4311,32 +4317,90 @@ function openKpiDrill(tileEl, key){
   if(!config) return;
   const lblEl = tileEl.querySelector('.lbl');
   const subEl = tileEl.querySelector('.sub');
-  openDrillModal({ title: lblEl ? lblEl.textContent : 'Details', sub: subEl ? subEl.textContent : '', columns: config.columns, rows: config.rows });
+  openDrillModal({ title: lblEl ? lblEl.textContent : 'Details', sub: subEl ? subEl.textContent : '', columns: config.columns, rows: config.rows, views: config.views });
 }
-// Shared by the KPI tiles (openKpiDrill above) and the chart-click drill-down at the bottom of this
-// script, so both show the same table, the same count line and the same Download Excel button.
-function openDrillModal(config){
-  const title = config.title, sub = config.sub || '';
-  kpiDrillCurrent = { title, columns: config.columns, rows: config.rows };
-  document.getElementById('kpiDrillTitle').textContent = title;
-  document.getElementById('kpiDrillSub').textContent = sub;
-  document.getElementById('kpiDrillThead').innerHTML = config.columns.map(c=>`<th style="text-align:${c.align||'right'}">${c.label}</th>`).join('');
-  document.getElementById('kpiDrillTbody').innerHTML = config.rows.length
-    ? config.rows.map(r=>'<tr>'+config.columns.map(c=>{
+// Total Collected: the same money viewed four ways. Unit-wise is the cumulative per unit (as before);
+// Month-wise / Date-wise add up the dated receipts; Receipt-wise lists every receipt. All four use the
+// same filtered receipt set, so they always add up to the Total Collected tile.
+function buildCollectionViews(){
+  const recs = (collectionReceiptRows || []).map(r => ({ r, d: parseDateAny(r.date) })).filter(x => x.d);
+  const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const total = recs.reduce((a,x)=>a+x.r.amount,0);
+  const group = (keyFn, labelFn) => {
+    const m = {};
+    recs.forEach(x=>{ const k = keyFn(x.d); if(!m[k]) m[k] = { sortKey:k, label:labelFn(x.d), receipts:0, units:new Set(), amount:0 }; const g = m[k]; g.receipts += 1; g.units.add(x.r.project+'|'+x.r.subProject+'|'+x.r.unitNo); g.amount += x.r.amount; });
+    return Object.values(m).sort((a,b)=> a.sortKey < b.sortKey ? -1 : 1).map(g => ({ label:g.label, receipts:g.receipts, units:g.units.size, amount:g.amount }));
+  };
+  const months = group(d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'), d => d.toLocaleString('en-IN',{month:'short', year:'numeric'}));
+  const days = group(iso, d => d.toLocaleDateString('en-IN',{day:'2-digit', month:'short', year:'numeric'}));
+  const receipts = recs.slice().sort((a,b)=> a.d - b.d).map(x => ({ ...x.r, dateLabel: fmtDateAny(x.r.date) }));
+  const tot = ' · Total ' + fmtINRCr(total);
+  const periodCols = (label) => [
+    {key:'label', label, align:'left'},
+    {key:'receipts', label:'Receipts', fmt:fmtNum},
+    {key:'units', label:'Units', fmt:fmtNum},
+    {key:'amount', label:'Collected', fmt:fmtINRCr},
+  ];
+  return [
+    { label:'Unit-wise', columns: KPI_DRILL_COLUMNS.collection, rows: kpiDrillData.collectionTotal || [], note: tot },
+    { label:'Month-wise', columns: periodCols('Month'), rows: months, note: tot },
+    { label:'Date-wise', columns: periodCols('Date'), rows: days, note: tot },
+    { label:'Receipt-wise', columns: [
+        {key:'dateLabel', label:'Receipt Date', align:'left'},
+        {key:'project', label:'Project', align:'left'},
+        {key:'subProject', label:'Sub Project', align:'left'},
+        {key:'unitNo', label:'Unit No', align:'left'},
+        {key:'customer', label:'Customer', align:'left'},
+        {key:'amount', label:'Amount', fmt:fmtINRCr},
+      ], rows: receipts, note: tot },
+  ];
+}
+let _drillBase = null; // the config the open modal was opened with (so view tabs can switch columns/rows)
+function drawDrillTable(columns, rows, title, emptyMsg, note){
+  kpiDrillCurrent = { title, columns, rows };
+  document.getElementById('kpiDrillThead').innerHTML = columns.map(c=>`<th style="text-align:${c.align||'right'}">${c.label}</th>`).join('');
+  document.getElementById('kpiDrillTbody').innerHTML = rows.length
+    ? rows.map(r=>'<tr>'+columns.map(c=>{
         // compute(r) is for columns whose value isn't a plain field on the row, e.g. Location, which
         // is derived from the row's project rather than stored on every single record.
         const v = c.compute ? c.compute(r) : r[c.key];
         const display = c.fmt ? c.fmt(v) : (v===null||v===undefined||v===''?'—':v);
         return `<td style="text-align:${c.align||'right'}">${display}</td>`;
       }).join('')+'</tr>').join('')
-    : `<tr><td colspan="${config.columns.length}" class="modal-empty">${config.emptyMsg || 'No records for the current filter.'}</td></tr>`;
-  document.getElementById('kpiDrillCount').textContent = config.rows.length ? `${config.rows.length.toLocaleString('en-IN')} record${config.rows.length===1?'':'s'}` : '';
-  document.getElementById('kpiDrillDownload').disabled = !config.rows.length;
+    : `<tr><td colspan="${columns.length}" class="modal-empty">${emptyMsg || 'No records for the current filter.'}</td></tr>`;
+  document.getElementById('kpiDrillCount').textContent = rows.length ? `${rows.length.toLocaleString('en-IN')} record${rows.length===1?'':'s'}${note||''}` : '';
+  document.getElementById('kpiDrillDownload').disabled = !rows.length;
+}
+// Shared by the KPI tiles (openKpiDrill above) and the chart-click drill-down at the bottom of this
+// script, so both show the same table, the same count line and the same Download Excel button.
+// Optional config.views = [{label, columns, rows, note}] adds switchable tabs above the table.
+function openDrillModal(config){
+  const title = config.title, sub = config.sub || '';
+  _drillBase = config;
+  document.getElementById('kpiDrillTitle').textContent = title;
+  document.getElementById('kpiDrillSub').textContent = sub;
+  const vEl = document.getElementById('kpiDrillViews');
+  if(config.views && config.views.length){
+    vEl.style.display = 'flex';
+    vEl.innerHTML = config.views.map((v,i)=>`<button type="button" data-view="${i}" class="${i===0?'active':''}">${v.label}</button>`).join('');
+    const v0 = config.views[0];
+    drawDrillTable(v0.columns, v0.rows, title + ' - ' + v0.label, config.emptyMsg, v0.note);
+  } else {
+    vEl.style.display = 'none'; vEl.innerHTML = '';
+    drawDrillTable(config.columns, config.rows, title, config.emptyMsg, '');
+  }
   document.getElementById('kpiDrillOverlay').style.display = 'flex';
 }
+document.getElementById('kpiDrillViews').addEventListener('click', (e)=>{
+  const b = e.target.closest('button[data-view]');
+  if(!b || !_drillBase || !_drillBase.views) return;
+  const v = _drillBase.views[+b.dataset.view];
+  document.querySelectorAll('#kpiDrillViews button').forEach(x=>x.classList.toggle('active', x===b));
+  drawDrillTable(v.columns, v.rows, _drillBase.title + ' - ' + v.label, _drillBase.emptyMsg, v.note);
+});
 function closeKpiDrill(){
   document.getElementById('kpiDrillOverlay').style.display = 'none';
-  kpiDrillCurrent = null;
+  kpiDrillCurrent = null; _drillBase = null;
 }
 document.getElementById('kpiGridMaster').addEventListener('click', (e)=>{
   const tile = e.target.closest('.kpi');
