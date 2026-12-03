@@ -995,6 +995,7 @@ const PROJECT_INFO = {
   'MP Madang Gardens': { location:'Sirukadal', property:'Plot' },
   'MP Malarvanam': { location:'Sirukadal', property:'Plot' },
   'MP Marbella': { location:'T Nagar', property:'Apartment' },
+  'MP Maximus': { location:'Kundrathur', property:'Apartment' },
   'MP Mavis': { location:'Old Perungalathur', property:'Apartment' },
   'MP Mugil & MP Mugavari': { location:'Mugalivakkam', property:'Apartment' },
   'Petals Phase II': { location:'Kundrathur', property:'Apartment' },
@@ -1002,6 +1003,7 @@ const PROJECT_INFO = {
   'MP Rue Radiale': { location:'Nemilichery', property:'Apartment' },
   'MP Rue Radiale 2.0': { location:'Nemilichery', property:'Apartment' },
   'MP VALAS27': { location:'Valasaravakkam', property:'Apartment' },
+  'MP Tapestry': { location:'G.V Residency', property:'Apartment' },
   'MP Varam': { location:'Vanagaram', property:'Apartment' },
   'The White House': { location:'Manapakkam', property:'Apartment' },
 };
@@ -4106,14 +4108,11 @@ document.getElementById('exportBtn').addEventListener('click', ()=>{
 // the same Sold unit rows, just emphasising a different sum) — see getKpiDrillConfig for which key each
 // tile's data-drill attribute maps to, and each render*Page() function above for where kpiDrillData /
 // agreementSignedRows / agreementRegisteredRows are kept current with whatever's on screen.
-// Location — derived from Project via getLocation(), the same mapping the "Unsold — Location Wise"
-// chart already uses, rather than stored on every single record. Added to every drill-down table
-// below via `compute`, which openKpiDrill()/the Download Excel handler both call in place of a plain
-// r[c.key] lookup, right after Project in each column list.
+// Location is shown only on the Unsold / On Hold drill-down (stockUnitAvail) and the
+// "Unsold — Location Wise" chart/table; every other tile intentionally omits it.
 const KPI_DRILL_COLUMNS = {
   projects: [
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'totalUnits', label:'Total Units', fmt:fmtNum},
     {key:'soldUnits', label:'Sold Units', fmt:fmtNum},
     {key:'availUnits', label:'Unsold Units', fmt:fmtNum},
@@ -4124,7 +4123,6 @@ const KPI_DRILL_COLUMNS = {
   ],
   stockUnit: [ // Sold (Units/Value/Area) tiles
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'subProject', label:'Sub Project', align:'left'},
     {key:'unitNo', label:'Unit No', align:'left'},
     {key:'unitType', label:'Unit Type', align:'left'},
@@ -4135,7 +4133,6 @@ const KPI_DRILL_COLUMNS = {
   ],
   channelUnit: [ // Channel Partner / In-house sold-unit tiles
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'subProject', label:'Sub Project', align:'left'},
     {key:'unitNo', label:'Unit No', align:'left'},
     {key:'unitType', label:'Unit Type', align:'left'},
@@ -4178,7 +4175,6 @@ const KPI_DRILL_COLUMNS = {
   ],
   booking: [
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'subProject', label:'Sub Project', align:'left'},
     {key:'unitNo', label:'Unit No', align:'left'},
     {key:'customer', label:'Customer', align:'left'},
@@ -4189,7 +4185,6 @@ const KPI_DRILL_COLUMNS = {
   ],
   agreement: [
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'subProject', label:'Sub Project', align:'left'},
     {key:'unitNo', label:'Unit No', align:'left'},
     {key:'customer', label:'Customer', align:'left'},
@@ -4204,7 +4199,6 @@ const KPI_DRILL_COLUMNS = {
   // Yet to Sign — TAT (Days) counts from Booking Date (see the comment above its computation).
   yetToSign: [
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'subProject', label:'Sub Project', align:'left'},
     {key:'unitNo', label:'Unit No', align:'left'},
     {key:'customer', label:'Customer', align:'left'},
@@ -4217,7 +4211,6 @@ const KPI_DRILL_COLUMNS = {
   // to Booking Date for units that aren't even signed yet (see the comment above its computation).
   yetToRegister: [
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'subProject', label:'Sub Project', align:'left'},
     {key:'unitNo', label:'Unit No', align:'left'},
     {key:'customer', label:'Customer', align:'left'},
@@ -4229,7 +4222,6 @@ const KPI_DRILL_COLUMNS = {
   ],
   collection: [
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'subProject', label:'Sub Project', align:'left'},
     {key:'unitNo', label:'Unit No', align:'left'},
     {key:'customer', label:'Customer', align:'left'},
@@ -4237,7 +4229,6 @@ const KPI_DRILL_COLUMNS = {
   ],
   outstanding: [
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'subProject', label:'Sub Project', align:'left'},
     {key:'unitNo', label:'Unit No', align:'left'},
     {key:'customer', label:'Customer', align:'left'},
@@ -4250,14 +4241,12 @@ const KPI_DRILL_COLUMNS = {
   ],
   outstandingEstimate: [
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'soldValue', label:'Sold Value', fmt:fmtINRCr},
     {key:'collected', label:'Collected', fmt:fmtINRCr},
     {key:'outstanding', label:'Outstanding (Estimated)', fmt:fmtINRCr},
   ],
   unitTypeWise: [
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'unitType', label:'Unit Type', align:'left'},
     {key:'sold', label:'Sold', fmt:fmtNum},
     {key:'unsold', label:'Unsold', fmt:fmtNum},
@@ -4265,7 +4254,6 @@ const KPI_DRILL_COLUMNS = {
   ],
   totalFlatCost: [ // Total Booking Value including Govt Charges tile
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'unitNo', label:'Unit No', align:'left'},
     {key:'bookingDate', label:'Booking Date', align:'left'},
     {key:'area', label:'Area (sq.ft)', fmt:fmtNum},
@@ -4275,7 +4263,6 @@ const KPI_DRILL_COLUMNS = {
   ],
   allotmentGiven: [ // Total Allotment Given tile
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'unitNo', label:'Unit No', align:'left'},
     {key:'bookingDate', label:'Booking Date', align:'left'},
     {key:'allotmentDate', label:'Allotment Date', align:'left'},
@@ -4284,7 +4271,6 @@ const KPI_DRILL_COLUMNS = {
   ],
   possessionGiven: [ // Total Possession Given tile
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'unitNo', label:'Unit No', align:'left'},
     {key:'bookingDate', label:'Booking Date', align:'left'},
     {key:'possessionDate', label:'Posession Date', align:'left'},
@@ -4293,7 +4279,6 @@ const KPI_DRILL_COLUMNS = {
   ],
   deedHandover: [ // Total Deed Handover tile
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'unitNo', label:'Unit No', align:'left'},
     {key:'bookingDate', label:'Booking Date', align:'left'},
     {key:'deedHandoverDate', label:'Deed Handed Over Date', align:'left'},
@@ -4302,7 +4287,6 @@ const KPI_DRILL_COLUMNS = {
   ],
   cancellation: [ // Total Cancellation / Total Cancellation Value / Unit Swap tiles
     {key:'project', label:'Project', align:'left'},
-    {key:'location', label:'Location', align:'left', compute: r => getLocation(r.project)},
     {key:'subProject', label:'Sub Project', align:'left'},
     {key:'unitNo', label:'Unit No', align:'left'},
     {key:'customer', label:'Customer', align:'left'},
