@@ -320,12 +320,13 @@
   /* ---- KPI drill-down modal: click a tile above to see the unit-level records behind its number,
      with a Download Excel button to export exactly that list. ---- */
   .modal-overlay{position:fixed;inset:0;background:rgba(15,20,35,.5);z-index:100;display:none;align-items:center;justify-content:center;padding:24px;}
-  .modal-box{background:var(--card);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.25);width:100%;max-width:980px;max-height:85vh;display:flex;flex-direction:column;overflow:hidden;}
+  .modal-box{background:var(--card);border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.25);width:80vw;max-width:80vw;height:80vh;max-height:80vh;display:flex;flex-direction:column;overflow:hidden;} /* pop-ups fill 80% of the screen */
+  @media (max-width:700px){ .modal-box{width:96vw;max-width:96vw;height:88vh;max-height:88vh;} }
   .modal-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:18px 22px;border-bottom:1px solid var(--border);}
   .modal-header h3{margin:0 0 4px;font-family:'Fraunces',serif;font-size:19px;color:var(--navy);}
   .modal-sub{font-size:12.5px;color:var(--muted);}
   .modal-views{display:flex;gap:6px;flex-wrap:wrap;padding:10px 24px 0;}
-  .modal-views button{border:1px solid var(--border);background:#fff;color:var(--ink);font:600 12.5px 'Inter',sans-serif;padding:6px 14px;border-radius:999px;cursor:pointer;}
+  .modal-views button{text-align:left;border:1px solid var(--border);background:#fff;color:var(--ink);font:600 12.5px 'Inter',sans-serif;padding:6px 14px;border-radius:999px;cursor:pointer;}
   .modal-views button.active{background:var(--navy);border-color:var(--navy);color:#fff;}
   .modal-close{appearance:none;border:none;background:transparent;font-size:22px;line-height:1;color:var(--muted);cursor:pointer;padding:2px 6px;border-radius:6px;flex-shrink:0;}
   .modal-close:hover{background:var(--navy-pale);color:var(--navy);}
@@ -540,6 +541,7 @@
         </select>
       </div>
       <button class="btn btn-ghost" id="filterClear">Clear filters</button>
+      <button class="btn btn-ghost" id="dataAuditBtn" title="Check the uploaded reports against each other and list every record that could make a number wrong">Data Audit</button>
       <span class="filter-busy" id="filterBusy" style="display:none;"><span class="spin"></span>Updating...</span>
     </div>
     <div class="filter-summary" id="filterSummary" style="display:none;"></div>
@@ -1345,17 +1347,42 @@ let holdUnitData = []; // Hold-only unit records, for the "On Hold" tile's own d
 // built fresh in applyFiltersAndRender() from the Customer Details Report and read by withSource()
 // below — top-level globals so renderCollectionPage() (a separate top-level function) can see them too.
 let sourceByUnit = {};
-let sourceByProjUnit = {}; // fallback: Project + Unit No only (Sub Project spelled differently between reports); null = ambiguous
+// Enquiry Source lookups, all rebuilt every render pass in applyFiltersAndRender():
+let sourceCustByUnit = {};  // unit key -> [{n: normalised customer name, entry}]  (match a record to ITS OWN customer)
+let sourceByUnitDate = {};  // unit key + booking day -> entry                      (match a cancellation to the cancelled booking)
+let sourceByProjCust = {};  // project + customer name -> entry, null if ambiguous  (receipts taken before a unit was allotted)
 // Unit numbers are normalised before matching across reports: case, spaces and the "MP" prefix the Customer
 // Details Report puts on some units (e.g. "MP34/0010") are ignored.
+// Customer Details status 'Transferred' = the OLD, superseded row left when a unit changes hands (the new owner has
+// their own row for the same unit), exactly like the Agreement Register — so it never counts as a live booking.
+function isTransferredBooking(r){ return String(r.status || '').trim().toLowerCase() === 'transferred'; }
+function isActiveBooking(r){ return r.status !== 'Cancelled' && !isTransferredBooking(r); }
 function normUnitNo(u){ return String(u == null ? '' : u).trim().toUpperCase().replace(/\s+/g,'').replace(/^MP(?=\d)/,''); }
 function sourceKeyOf(r){ return r.project+'|'+(r.subProject||'').trim().toLowerCase()+'|'+normUnitNo(r.unitNo); }
-function sourceMatchOf(r){
-  const m = sourceByUnit[sourceKeyOf(r)];
-  if(m) return m;
-  const f = sourceByProjUnit[r.project+'|'+normUnitNo(r.unitNo)];
-  return f || null;
+// "Mr. S Vathsala" / "S. Vathsala " -> "svathsala": titles, punctuation and spacing ignored.
+function nameKeyOf(x){ return String(x == null ? '' : x).trim().toLowerCase().replace(/^(mr|mrs|ms|miss|dr|m\/s|shri|smt|late)\.?\s+/,'').replace(/[^a-z0-9]/g,''); }
+function dayKeyOf(v){ const d = parseDateAny(v); return d ? dayNumOf(d) : ''; }
+// The Enquiry Source that belongs to THIS record's own customer — not whoever owns the unit today:
+//  - a Customer Details row: its own source;
+//  - a cancellation: the cancelled booking (same unit + same booking date);
+//  - anything with a customer name (receipts, bookings, agreements...): that customer's row on the unit;
+//  - otherwise: the unit's current (active) booking.
+function resolveSource(rec){
+  if('after' in rec && 'before' in rec) return { sourceType: rec.sourceType||'', sourceSubType: rec.sourceSubType||'' };
+  const uk = sourceKeyOf(rec);
+  if(rec.cancellationDate !== undefined){
+    const e = sourceByUnitDate[uk+'|'+dayKeyOf(rec.bookingDate)]; if(e) return e;
+  } else {
+    const nm = nameKeyOf(rec.customer);
+    if(nm){
+      const list = sourceCustByUnit[uk];
+      if(list){ const hit = list.find(x => x.n === nm) || (nm.length >= 4 ? list.find(x => x.n.length >= 4 && (x.n.includes(nm) || nm.includes(x.n))) : null); if(hit) return hit.entry; }
+      if(!String(rec.unitNo || '').trim()){ const c = sourceByProjCust[rec.project+'|'+nm]; if(c) return c; }
+    }
+  }
+  return sourceByUnit[uk] || null;
 }
+function sourceMatchOf(r){ return resolveSource(r); }
 function withSource(r){
   const match = sourceMatchOf(r);
   return { ...r, sourceType: (match && match.sourceType) || '', sourceSubType: (match && match.sourceSubType) || '' };
@@ -1516,7 +1543,7 @@ function parseCustomerDetails(wb){
   // the ERP's own spelling (missing a second 's'), matched as-is rather than "corrected" so the lookup
   // actually hits the real export.
   const allotmentDateIdx = colCI('Allotment Date');
-  const possessionDateIdx = colCI('Posession Date');
+  const possessionDateIdx = colCI('Possession Date') !== undefined ? colCI('Possession Date') : colCI('Posession Date'); // the ERP export has used both spellings
   const deedHandoverDateIdx = colCI('Deed Handed Over Date');
   // Enquiry Source / Source Sub Type — lead-source fields, present only on this report (the
   // Cancellation Detail Report has no equivalent columns). Also optional/newer, same pattern as the
@@ -1525,6 +1552,7 @@ function parseCustomerDetails(wb){
   // booking originally came from.
   const sourceTypeIdx = colCI('Enquiry Source');
   const sourceSubTypeIdx = colCI('ENQ SUB SOURCE NAME');
+  const customerNameIdx = colCI('Customer Name');
   // Record whether each column was actually located in this export's header row at all — see the
   // milestoneColsFound declaration (near the other milestone globals) for why this is tracked
   // separately from whether any row ends up with a real value.
@@ -1559,7 +1587,8 @@ function parseCustomerDetails(wb){
     const deedHandoverDate = (deedHandoverDateIdx !== undefined && r[deedHandoverDateIdx] !== null && r[deedHandoverDateIdx] !== '') ? r[deedHandoverDateIdx] : '';
     const sourceType = (sourceTypeIdx !== undefined && r[sourceTypeIdx] !== null && r[sourceTypeIdx] !== '') ? String(r[sourceTypeIdx]).trim() : '';
     const sourceSubType = (sourceSubTypeIdx !== undefined && r[sourceSubTypeIdx] !== null && r[sourceSubTypeIdx] !== '') ? String(r[sourceSubTypeIdx]).trim() : '';
-    records.push({ project, subProject: currentSubProject || '', unitNo, area, before, after, bookingDate, status, totalFlatCost, allotmentDate, possessionDate, deedHandoverDate, sourceType, sourceSubType });
+    const customer = (customerNameIdx !== undefined && r[customerNameIdx] !== null && r[customerNameIdx] !== '') ? String(r[customerNameIdx]).trim() : '';
+    records.push({ project, subProject: currentSubProject || '', unitNo, customer, area, before, after, bookingDate, status, totalFlatCost, allotmentDate, possessionDate, deedHandoverDate, sourceType, sourceSubType });
   }
   return records;
 }
@@ -1568,6 +1597,7 @@ function aggregateDiscount(records){
   const discount = {};
   const cancelFYMap = {};
   records.forEach(rec=>{
+    if(isTransferredBooking(rec)) return; // superseded by the new owner's row — would double-count the unit
     const proj = rec.project;
     if(!discount[proj]) discount[proj] = {before:0, after:0, activeUnits:0, cancelledUnits:0, cancelBefore:0, cancelAfter:0};
     const val = rec.before*rec.area, afterVal = rec.after*rec.area;
@@ -1912,10 +1942,14 @@ function parseCollectionFY(wb){
 }
 // Cumulates raw per-receipt records (from Sheet1) into one row per unit — this is what powers the
 // Unit-wise Collection Detail table now, replacing Sheet6's own pre-computed unit summary.
+// A "unit" here is one customer's booking of one unit: Project + Sub Project + Unit No + Customer. Unit numbers
+// like "T2" or "S1" repeat across sub-projects (and a re-sold unit has a different customer), so keying on
+// Project + Unit No alone merged unrelated receipts into one inflated row.
+function collUnitKey(rec){ return rec.project+'|'+(rec.subProject||'').trim().toLowerCase()+'|'+String(rec.unitNo).trim()+'|'+String(rec.customer||'').trim().toLowerCase(); }
 function aggregateCollectionByUnit(records){
   const map = {};
   records.forEach(rec=>{
-    const key = rec.project + '|' + rec.unitNo;
+    const key = collUnitKey(rec);
     if(!map[key]) map[key] = { project: rec.project, subProject: rec.subProject, unitNo: rec.unitNo, customer: rec.customer, total: 0 };
     map[key].total += rec.amount;
     if(!map[key].customer && rec.customer) map[key].customer = rec.customer;
@@ -2233,10 +2267,11 @@ function isChannelPartnerSource(src){ return CHANNEL_PARTNER_SOURCE_PATTERN.test
 let _channelCache = {}, _channelCacheSrc = null;
 function channelOfRecord(rec){
   if(_channelCacheSrc !== sourceByUnit){ _channelCache = {}; _channelCacheSrc = sourceByUnit; } // sourceByUnit is rebuilt every render pass
-  const key = sourceKeyOf(rec);
+  if('after' in rec && 'before' in rec) return isChannelPartnerSource(rec.sourceType) ? 'cp' : 'inhouse'; // a customer row: its own source
+  const key = sourceKeyOf(rec) + '|' + nameKeyOf(rec.customer) + '|' + (rec.cancellationDate !== undefined ? 'c' + dayKeyOf(rec.bookingDate) : '');
   let c = _channelCache[key];
   if(c === undefined){
-    const m = sourceMatchOf(rec);
+    const m = resolveSource(rec);
     c = isChannelPartnerSource(m && m.sourceType) ? 'cp' : 'inhouse';
     _channelCache[key] = c;
   }
@@ -2382,16 +2417,20 @@ function applyFiltersAndRender(){
   // dashboard is reloaded from Firestore. sourceByUnit is a top-level global (see withSource() below) —
   // renderCollectionPage(), which actually applies it to the cancellation drill-down rows, is a separate
   // top-level function from this one and can't see a plain local const declared in here.
-  sourceByUnit = {}; sourceByProjUnit = {};
-  RAW.customerRecords.forEach(r=>{
-    if(!r.sourceType && !r.sourceSubType) return;
-    const entry = { sourceType: r.sourceType||'', sourceSubType: r.sourceSubType||'' };
-    // an Active booking wins over an earlier Cancelled one on the same unit (re-sold units appear twice)
-    const k = sourceKeyOf(r);
-    if(!sourceByUnit[k] || r.status !== 'Cancelled') sourceByUnit[k] = entry;
-    const pk = r.project+'|'+normUnitNo(r.unitNo);
-    if(pk in sourceByProjUnit){ if(sourceByProjUnit[pk] && sourceByProjUnit[pk].sourceType !== entry.sourceType) sourceByProjUnit[pk] = null; }
-    else sourceByProjUnit[pk] = entry;
+  sourceByUnit = {};
+  // Active (non-Cancelled) bookings decide a unit's source — INCLUDING when the active customer's Enquiry
+  // Source is blank (that unit is then In-house, it must not inherit an earlier cancelled customer's source).
+  // A Cancelled row is only used for a unit that has no active row at all.
+  const _entry = r => ({ sourceType: r.sourceType||'', sourceSubType: r.sourceSubType||'' });
+  const _addSource = (r) => { sourceByUnit[sourceKeyOf(r)] = _entry(r); };
+  RAW.customerRecords.filter(isActiveBooking).forEach(_addSource);
+  RAW.customerRecords.filter(r => !isActiveBooking(r) && !(sourceKeyOf(r) in sourceByUnit)).forEach(_addSource);
+  sourceCustByUnit = {}; sourceByUnitDate = {}; sourceByProjCust = {};
+  RAW.customerRecords.forEach(r => {
+    const uk = sourceKeyOf(r), e = _entry(r), nm = nameKeyOf(r.customer);
+    if(nm){ (sourceCustByUnit[uk] || (sourceCustByUnit[uk] = [])).push({ n:nm, entry:e });
+      const pk = r.project+'|'+nm; if(pk in sourceByProjCust){ if(sourceByProjCust[pk] && sourceByProjCust[pk].sourceType !== e.sourceType) sourceByProjCust[pk] = null; } else sourceByProjCust[pk] = e; }
+    const dk = dayKeyOf(r.bookingDate); if(dk !== '' && (!isTransferredBooking(r) || !((uk+'|'+dk) in sourceByUnitDate))) sourceByUnitDate[uk+'|'+dk] = e;
   });
   // ---- Sold-side vs Available-side of Stock Summary Sheet1 ----
   const soldRecs = RAW.stockUnitRecords.filter(r=>r.status==='Sold').map(r=>{
@@ -2413,7 +2452,7 @@ function applyFiltersAndRender(){
   // channels always show side by side. Rows carry Enquiry Source / Sub Source for the drill-down.
   {
     const base = filterFullAnyChannel(soldRecs, 'bookingDate').map(withSource);
-    channelSplit = { cp: base.filter(r => channelOfRecord(r) === 'cp'), inhouse: base.filter(r => channelOfRecord(r) !== 'cp'), hasSourceData: Object.keys(sourceByUnit).length > 0 };
+    channelSplit = { cp: base.filter(r => channelOfRecord(r) === 'cp'), inhouse: base.filter(r => channelOfRecord(r) !== 'cp'), hasSourceData: RAW.customerRecords.some(r => !!r.sourceType) };
     // Reconciliation against the Customer Details Report itself: every Channel Partner row there (same
     // Project / FY / Month / Date filters) that is NOT among the Channel Partner sold units above, with the reason.
     const cpKeys = new Set(channelSplit.cp.map(sourceKeyOf));
@@ -2421,9 +2460,9 @@ function applyFiltersAndRender(){
     const val = r => (r.after||0) * (r.area||0);
     channelSplit.custRows = custCP.length;
     channelSplit.custValue = custCP.reduce((a,r)=>a+val(r),0);
-    channelSplit.gap = custCP.filter(r => !cpKeys.has(sourceKeyOf(r))).map(r => ({
+    channelSplit.gap = custCP.filter(r => !isActiveBooking(r) || !cpKeys.has(sourceKeyOf(r))).map(r => ({
       ...r, value: val(r),
-      reason: r.status === 'Cancelled' ? 'Cancelled booking (not in Sold stock)' : 'Not matched to a Sold unit in the Stock Summary report'
+      reason: r.status === 'Cancelled' ? 'Cancelled booking (not in Sold stock)' : isTransferredBooking(r) ? 'Transferred (superseded by the new owner)' : 'Not matched to a Sold unit in the Stock Summary report'
     }));
   }
   // Project x Unit Type breakdown (Plot, 2BHK, 3BHK, ...) — Sold count respects Project + FY + Month
@@ -2503,9 +2542,9 @@ function applyFiltersAndRender(){
   // this column existed, or any row ERP left it blank, are excluded rather than treated as zero.
   // Split net (active) vs cancelled-status rows here so renderSoldPage() can add the cancelled portion
   // back in (or leave it out) depending on the "Booking Value" toggle — see soldValueMode there.
-  const totalFlatCostRows = customerFiltered.filter(r => r.totalFlatCost !== null);
+  const totalFlatCostRows = customerFiltered.filter(r => r.totalFlatCost !== null && !isTransferredBooking(r));
   hasTotalFlatCost = RAW.customerRecords.some(r => r.totalFlatCost !== null);
-  const totalFlatCostNetRows = totalFlatCostRows.filter(r => r.status !== 'Cancelled');
+  const totalFlatCostNetRows = totalFlatCostRows.filter(isActiveBooking);
   const totalFlatCostCancelledRows = totalFlatCostRows.filter(r => r.status === 'Cancelled');
   totalFlatCostNetSum = totalFlatCostNetRows.reduce((a,r)=>a+r.totalFlatCost, 0);
   totalFlatCostNetUnits = totalFlatCostNetRows.length;
@@ -2528,9 +2567,9 @@ function applyFiltersAndRender(){
   hasPossessionDate = RAW.customerRecords.some(r => !!r.possessionDate);
   hasDeedHandoverDate = RAW.customerRecords.some(r => !!r.deedHandoverDate);
   const unitValueOf = r => r.totalFlatCost !== null ? r.totalFlatCost : r.after * r.area;
-  const allotmentGivenRows = filterFull(RAW.customerRecords, 'allotmentDate').filter(r=>!!r.allotmentDate);
-  const possessionGivenRows = filterFull(RAW.customerRecords, 'possessionDate').filter(r=>!!r.possessionDate);
-  const deedHandoverRows = filterFull(RAW.customerRecords, 'deedHandoverDate').filter(r=>!!r.deedHandoverDate);
+  const allotmentGivenRows = filterFull(RAW.customerRecords, 'allotmentDate').filter(r=>!!r.allotmentDate && isActiveBooking(r)); // a cancelled booking no longer holds an allotment
+  const possessionGivenRows = filterFull(RAW.customerRecords, 'possessionDate').filter(r=>!!r.possessionDate && isActiveBooking(r));
+  const deedHandoverRows = filterFull(RAW.customerRecords, 'deedHandoverDate').filter(r=>!!r.deedHandoverDate && isActiveBooking(r));
   allotmentGivenCount = allotmentGivenRows.length;
   allotmentGivenValue = allotmentGivenRows.reduce((a,r)=>a+unitValueOf(r), 0);
   possessionGivenCount = possessionGivenRows.length;
@@ -2669,7 +2708,7 @@ function renderFilterSummary(){
   if(!chips.length){ el.style.display='none'; el.innerHTML=''; return; }
   el.style.display='flex';
   el.innerHTML = chips.map(c=>`<span class="filter-chip">${c}</span>`).join('') +
-    `<span class="filter-note">Applies to booking-dated activity. Unsold inventory and the Collection unit table stay at full history for the selected project. "By financial year" trend charts always show the full timeline for the selected project.</span>` +
+    `<span class="filter-note">Applies to booking-dated activity. Unsold inventory stays at full history for the selected project. "By financial year" trend charts always show the full timeline for the selected project.</span>` +
     (filterState.channel ? `<span class="filter-note">Sales Channel applies to everything that has a customer (sales, bookings, agreements, collections, outstanding, cancellations). Unsold stock has no channel, so it stays unchanged.</span>` : '');
 }
 // Applying a filter re-derives every KPI/table/chart from RAW and redraws all 19 Chart.js
@@ -4328,7 +4367,7 @@ function buildCollectionViews(){
   const total = recs.reduce((a,x)=>a+x.r.amount,0);
   const group = (keyFn, labelFn) => {
     const m = {};
-    recs.forEach(x=>{ const k = keyFn(x.d); if(!m[k]) m[k] = { sortKey:k, label:labelFn(x.d), receipts:0, units:new Set(), amount:0 }; const g = m[k]; g.receipts += 1; g.units.add(x.r.project+'|'+x.r.subProject+'|'+x.r.unitNo); g.amount += x.r.amount; });
+    recs.forEach(x=>{ const k = keyFn(x.d); if(!m[k]) m[k] = { sortKey:k, label:labelFn(x.d), receipts:0, units:new Set(), amount:0 }; const g = m[k]; g.receipts += 1; g.units.add(collUnitKey(x.r)); g.amount += x.r.amount; });
     return Object.values(m).sort((a,b)=> a.sortKey < b.sortKey ? -1 : 1).map(g => ({ label:g.label, receipts:g.receipts, units:g.units.size, amount:g.amount }));
   };
   const months = group(d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'), d => d.toLocaleString('en-IN',{month:'short', year:'numeric'}));
@@ -4337,8 +4376,8 @@ function buildCollectionViews(){
   const dLabel = d => d ? d.toLocaleDateString('en-IN',{day:'2-digit', month:'short', year:'numeric'}) : '';
   // Unit-wise: same units/total as the tile (key = Project + Unit No), plus receipt count and last receipt date.
   const uMap = {};
-  recs.forEach(x=>{ const k = x.r.project+'|'+x.r.unitNo; const u = uMap[k] || (uMap[k] = { n:0, last:null }); u.n += 1; if(!u.last || x.d > u.last) u.last = x.d; });
-  const unitRows = (kpiDrillData.collectionTotal || []).map(r => { const u = uMap[r.project+'|'+r.unitNo] || {n:0,last:null}; return { ...r, receipts:u.n, lastReceipt:dLabel(u.last), _last:u.last ? +u.last : 0 }; })
+  recs.forEach(x=>{ const k = collUnitKey(x.r); const u = uMap[k] || (uMap[k] = { n:0, last:null }); u.n += 1; if(!u.last || x.d > u.last) u.last = x.d; });
+  const unitRows = (kpiDrillData.collectionTotal || []).map(r => { const u = uMap[collUnitKey(r)] || {n:0,last:null}; return { ...r, receipts:u.n, lastReceipt:dLabel(u.last), _last:u.last ? +u.last : 0 }; })
     .sort((a,b)=> b.total - a.total);
   // Customer-wise: every unit a customer has paid on, added together.
   const cMap = {};
@@ -4346,10 +4385,10 @@ function buildCollectionViews(){
     const name = String(x.r.customer || '').trim() || '(no customer name)';
     const k = name.toLowerCase();
     const c = cMap[k] || (cMap[k] = { customer:name, projects:new Set(), units:new Set(), receipts:0, total:0, last:null });
-    c.projects.add(x.r.project); c.units.add(x.r.project+'|'+x.r.unitNo); c.receipts += 1; c.total += x.r.amount;
+    c.projects.add(x.r.project); c.units.add(x.r.project+'|'+(x.r.subProject||'')+'|'+x.r.unitNo); c.receipts += 1; c.total += x.r.amount;
     if(!c.last || x.d > c.last) c.last = x.d;
   });
-  const unitNosOf = c => [...c.units].map(u => u.slice(u.indexOf('|')+1)).join(', ');
+  const unitNosOf = c => [...c.units].map(u => u.slice(u.lastIndexOf('|')+1)).join(', ');
   const customerRows = Object.values(cMap).map(c => ({ customer:c.customer, projects:[...c.projects].join(', '), unitNos:unitNosOf(c), units:c.units.size, receipts:c.receipts, lastReceipt:dLabel(c.last), total:c.total }))
     .sort((a,b)=> b.total - a.total);
   const tot = ' · Total ' + fmtINRCr(total);
@@ -4386,6 +4425,114 @@ function buildCollectionViews(){
       ], rows: receipts, note: tot },
   ];
 }
+/* ============ DATA AUDIT ============ */
+// Cross-checks the uploaded reports against each other (all data, ignoring the dashboard filters) and lists
+// the exact records behind anything that could make a tile wrong: units missing from a report, duplicates,
+// receipts for units that aren't in stock, dates the dashboard can't read, totals that don't reconcile.
+// Rendered as tabs in the shared drill-down modal: a Summary tab, then one tab per check that found something.
+function buildDataAudit(){
+  const ukey = r => r.project+'|'+(r.subProject||'').trim().toLowerCase()+'|'+String(r.unitNo).trim(); // same key Sales Value / Bookings use
+  const row = (r, detail, value) => ({ project:r.project, subProject:r.subProject||'', unitNo:r.unitNo, customer:r.customer||'', detail, value: (value === undefined ? null : value) });
+  const sold = RAW.stockUnitRecords.filter(r => r.status === 'Sold');
+  const soldKeys = new Set(sold.map(ukey));
+  const bookingCount = {}; RAW.bookingRecords.forEach(r => { const k = ukey(r); bookingCount[k] = (bookingCount[k]||0) + 1; });
+  const activeCust = RAW.customerRecords.filter(isActiveBooking);
+  const custCount = {}; activeCust.forEach(r => { const k = ukey(r); custCount[k] = (custCount[k]||0) + 1; });
+  const checks = [];
+  const add = (label, severity, note, rows) => checks.push({ label, severity, note, rows });
+
+  // 1. Stock Summary: unit list (Sheet1) vs project totals (Sheet2)
+  { const rows = [], by = {};
+    RAW.stockUnitRecords.forEach(r => { const o = by[r.project] || (by[r.project] = { sold:0, total:0 }); o.total++; if(r.status === 'Sold') o.sold++; });
+    new Set([...Object.keys(RAW.stockDict || {}), ...Object.keys(by)]).forEach(p => {
+      const s2 = (RAW.stockDict || {})[p] || { soldUnits:0, totalUnits:0 }, u = by[p] || { sold:0, total:0 };
+      if(s2.soldUnits !== u.sold || s2.totalUnits !== u.total) rows.push(row({project:p}, `Project summary sheet: ${s2.soldUnits} sold of ${s2.totalUnits}; unit list: ${u.sold} sold of ${u.total}`));
+    });
+    add('Stock Summary: unit list disagrees with project totals', 'error', 'Sold Units uses the project totals when no filter is on, and the unit list when a filter is on, so these must agree.', rows); }
+  add('Sold units with no Booking Report row', 'warn', 'Sales Value falls back to the Stock Summary Net Amount, which may include GST / charges.',
+      sold.filter(r => !bookingCount[ukey(r)]).map(r => row(r, 'Value used = Stock Summary Net Amount', r.amount)));
+  add('Booking Report rows that are not Sold in Stock Summary', 'warn', 'Booked but the Stock Summary does not list the unit as Sold (or the unit number / sub-project is spelled differently).',
+      RAW.bookingRecords.filter(r => !soldKeys.has(ukey(r))).map(r => row(r, 'Not matched to a Sold unit', r.bookingValue)));
+  { const rows = []; RAW.bookingRecords.forEach(r => { if(bookingCount[ukey(r)] > 1) rows.push(row(r, `${bookingCount[ukey(r)]} Booking Report rows for this unit; only the last is used for Sales Value`, r.bookingValue)); });
+    add('Units booked more than once in the Booking Report', 'warn', 'Only one booking value per unit can be used for Sales Value.', rows); }
+  add('Sold units with no Customer Details row', 'warn', 'No Enquiry Source is available, so the unit counts as In-house.',
+      sold.filter(r => !custCount[ukey(r)]).map(r => row(r, 'No active Customer Details row', r.amount)));
+  add('Active Customer Details rows that are not Sold in Stock Summary', 'warn', 'The customer report lists an active booking for a unit that stock does not show as Sold.',
+      activeCust.filter(r => !soldKeys.has(ukey(r))).map(r => row(r, 'Status: ' + (r.status || 'blank'), (r.after||0)*(r.area||0))));
+  { const rows = []; activeCust.forEach(r => { if(custCount[ukey(r)] > 1) rows.push(row(r, `${custCount[ukey(r)]} active customer rows for this unit`, (r.after||0)*(r.area||0))); });
+    add('Units with more than one active Customer Details row', 'warn', 'Duplicates inflate customer-based tiles (Allotment, Possession, Deed Handover, Total Booking Value).', rows); }
+  // Receipts
+  { const byUnit = {};
+    RAW.collectionReceiptRecords.forEach(r => { const k = ukey(r); const o = byUnit[k] || (byUnit[k] = { r, total:0, n:0, names:new Set() }); o.total += r.amount; o.n++; if(r.customer) o.names.add(String(r.customer).trim()); });
+    add('Receipts for units that are not Sold in Stock Summary', 'warn', 'Collected money that cannot be tied to a Sold unit (unit number / sub-project spelled differently, or unit not in stock).',
+        Object.entries(byUnit).filter(([k]) => !soldKeys.has(k)).map(([k,o]) => row(o.r, `${o.n} receipt(s) totalling the value shown`, o.total)));
+    add('Units with receipts from more than one customer name', 'info', 'Normal when a unit was cancelled and re-sold, or a name is spelled differently. Unit-wise collection shows each customer separately.',
+        Object.values(byUnit).filter(o => o.names.size > 1).map(o => row(o.r, 'Customers: ' + [...o.names].join(' / '), o.total)));
+    { // money received from customers whose booking was later cancelled / transferred (still counted in Total Collected)
+      const byU = {}; RAW.customerRecords.forEach(r => { if(r.customer) (byU[ukey(r)] || (byU[ukey(r)] = [])).push({ n:nameKeyOf(r.customer), live:isActiveBooking(r) }); });
+      const grp = {};
+      RAW.collectionReceiptRecords.forEach(r => {
+        const L = byU[ukey(r)]; const n = nameKeyOf(r.customer); if(!L || !n) return;
+        const m = L.filter(x => x.n === n || (n.length >= 4 && x.n.length >= 4 && (x.n.includes(n) || n.includes(x.n))));
+        if(m.length && !m.some(x => x.live)){ const o = grp[ukey(r)+'|'+n] || (grp[ukey(r)+'|'+n] = { r, total:0, k:0 }); o.total += r.amount; o.k++; }
+      });
+      add('Receipts from customers whose booking was cancelled / transferred', 'info', 'Cash that was received but belongs to a customer who is no longer on the unit. It is included in Total Collected; it is not in the Debtor Ageing "Total Received".',
+          Object.values(grp).map(o => row(o.r, `${o.k} receipt(s) from a cancelled / transferred booking`, o.total)));
+    }
+    add('Receipts with zero or negative amount', 'warn', 'Refunds / reversals reduce Total Collected.', RAW.collectionReceiptRecords.filter(r => !(r.amount > 0)).map(r => row(r, 'Receipt dated ' + r.date, r.amount)));
+    // Collected (receipts) vs Debtor Ageing "Total Received", per project
+    if(RAW.outstandingRecords.length){
+      const rc = {}, ag = {};
+      RAW.collectionReceiptRecords.forEach(r => rc[r.project] = (rc[r.project]||0) + r.amount);
+      RAW.outstandingRecords.forEach(r => ag[r.project] = (ag[r.project]||0) + r.totalReceived);
+      const rows = []; new Set([...Object.keys(rc), ...Object.keys(ag)]).forEach(p => { const d = (rc[p]||0) - (ag[p]||0); if(Math.abs(d) > 1) rows.push(row({project:p}, `Receipts report ${fmtINRCr(rc[p]||0)} vs Debtor Ageing Total Received ${fmtINRCr(ag[p]||0)}`, d)); });
+      add('Total Collected vs Debtor Ageing "Total Received", by project', 'info', 'Value = receipts minus Debtor Ageing. Differences are expected from receipts of cancelled customers or the as-on date; large ones deserve a look.', rows);
+      add('Debtor Ageing units that are not Sold in Stock Summary', 'warn', 'Outstanding Balance includes units that stock does not show as Sold.',
+          RAW.outstandingRecords.filter(r => !soldKeys.has(ukey(r))).map(r => row(r, 'Status: ' + (r.status || 'blank'), r.netReceivable)));
+    }
+  }
+  // Dates the dashboard cannot read — such records silently drop out of every date-filtered number
+  { const rows = [];
+    const chk = (arr, field, label, mustHave) => arr.forEach(r => { const v = r[field]; if((v === '' || v == null) ? mustHave : !parseDateAny(v)) rows.push(row(r, `${label}: ${(v === '' || v == null) ? '(blank)' : '"' + v + '"'}`)); });
+    chk(RAW.collectionReceiptRecords, 'date', 'Receipt date', true);
+    chk(sold, 'bookingDate', 'Stock Summary booking date', true);
+    chk(RAW.bookingRecords, 'bookingDate', 'Booking Report date', true);
+    chk(RAW.customerRecords, 'bookingDate', 'Customer Details booking date', true);
+    chk(RAW.agreementRecords, 'bookingDate', 'Agreement booking date', false);
+    chk(RAW.agreementRecords, 'agreementDate', 'Agreement date', false);
+    chk(RAW.agreementRecords, 'regnDate', 'Registration date', false);
+    chk(RAW.cancellationRecords, 'cancellationDate', 'Cancellation date', true);
+    chk(RAW.cancellationRecords, 'bookingDate', 'Cancellation report booking date', false);
+    add('Dates that are blank or cannot be read', 'error', 'These records drop out of every Financial Year / Month / date-range figure.', rows); }
+  { const rows = [];
+    [['Stock Summary', RAW.stockUnitRecords], ['Booking Report', RAW.bookingRecords], ['Customer Details', RAW.customerRecords], ['Agreement Register', RAW.agreementRecords], ['Receipts', RAW.collectionReceiptRecords], ['Debtor Ageing', RAW.outstandingRecords], ['Cancellation Report', RAW.cancellationRecords]]
+      .forEach(([name, arr]) => arr.forEach(r => { if(!r.project || r.project === 'Unknown') rows.push(row(r, name + ': project not recognised')); }));
+    add('Records whose project is not recognised', 'error', 'They show under "Unknown" and are excluded when a project is picked.', rows); }
+  add('Sold units with zero / missing amount', 'error', 'These add nothing to Sales Value.', sold.filter(r => !(r.amount > 0)).map(r => row(r, 'Stock Summary amount: ' + r.amount, r.amount)));
+  { const m = {}; RAW.stockUnitRecords.forEach(r => { const k = r.project+'|'+String(r.unitNo).trim(); (m[k] || (m[k] = { r, subs:new Set() })).subs.add(r.subProject || ''); });
+    add('Unit numbers reused across sub-projects', 'info', 'Why every match uses Project + Sub Project + Unit No (and, for collections, the customer). Nothing to fix.',
+        Object.values(m).filter(o => o.subs.size > 1).map(o => row(o.r, 'Used in: ' + [...o.subs].join(', ')))); }
+
+  // Summary tab: records loaded per report, then each check with its result
+  const loaded = [['Stock Summary units', RAW.stockUnitRecords.length], ['Booking Report rows', RAW.bookingRecords.length], ['Customer Details rows', RAW.customerRecords.length],
+    ['Agreement Register rows', RAW.agreementRecords.length], ['Collection receipts', RAW.collectionReceiptRecords.length], ['Debtor Ageing units', RAW.outstandingRecords.length], ['Cancellation Report rows', RAW.cancellationRecords.length]]
+    .map(([n,c]) => ({ check:'Records loaded: ' + n, status:'Loaded', count:c, note:'Compare with the row count of the report you uploaded.' }));
+  const word = { error:'Fix', warn:'Review', info:'Info' };
+  const results = checks.map(c => ({ check:c.label, status: c.rows.length ? word[c.severity] : 'OK', count:c.rows.length, note:c.note }));
+  const issues = checks.filter(c => c.rows.length && c.severity !== 'info').length;
+  const detailCols = [
+    {key:'project', label:'Project', align:'left'}, {key:'subProject', label:'Sub Project', align:'left'}, {key:'unitNo', label:'Unit No', align:'left'},
+    {key:'customer', label:'Customer', align:'left'}, {key:'detail', label:'Detail', align:'left'}, {key:'value', label:'Amount', fmt: v => (v === null ? '—' : fmtINRCr(v))},
+  ];
+  const views = [{ label:'Summary', columns:[ {key:'check', label:'Check', align:'left'}, {key:'status', label:'Result', align:'left'}, {key:'count', label:'Records', fmt:fmtNum}, {key:'note', label:'What it means', align:'left'} ], rows: loaded.concat(results), note: ` · ${issues} check${issues===1?'':'s'} need attention` }];
+  checks.filter(c => c.rows.length).forEach(c => views.push({ label: `${c.label} (${c.rows.length})`, columns: detailCols, rows: c.rows }));
+  return { views, issues };
+}
+document.getElementById('dataAuditBtn').addEventListener('click', ()=>{
+  const a = buildDataAudit();
+  openDrillModal({ title:'Data Audit', sub:'Checks across all uploaded reports (ignores the dashboard filters). Open a tab to see the exact records.', columns: a.views[0].columns, rows: a.views[0].rows, views: a.views });
+});
+
 let _drillBase = null; // the config the open modal was opened with (so view tabs can switch columns/rows)
 function drawDrillTable(columns, rows, title, emptyMsg, note){
   kpiDrillCurrent = { title, columns, rows };
