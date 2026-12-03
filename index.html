@@ -333,7 +333,7 @@
   .modal-table{width:100%;border-collapse:collapse;font-size:12.5px;}
   .modal-table thead th{position:sticky;top:0;background:var(--card);text-align:right;padding:9px 8px;border-bottom:2px solid var(--border);color:var(--navy);font-weight:700;white-space:nowrap;}
   .modal-table thead th:first-child{text-align:left;}
-  .modal-table tbody td{padding:7px 8px;border-bottom:1px solid var(--border);white-space:nowrap;}
+  .modal-table tbody td{padding:7px 8px;border-bottom:1px solid var(--border);white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis;}
   .modal-table tbody tr:hover{background:var(--navy-pale);}
   .modal-empty{text-align:center !important;color:var(--muted);padding:24px 8px !important;}
   .modal-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 22px;border-top:1px solid var(--border);}
@@ -4334,6 +4334,24 @@ function buildCollectionViews(){
   const months = group(d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'), d => d.toLocaleString('en-IN',{month:'short', year:'numeric'}));
   const days = group(iso, d => d.toLocaleDateString('en-IN',{day:'2-digit', month:'short', year:'numeric'}));
   const receipts = recs.slice().sort((a,b)=> a.d - b.d).map(x => ({ ...x.r, dateLabel: fmtDateAny(x.r.date) }));
+  const dLabel = d => d ? d.toLocaleDateString('en-IN',{day:'2-digit', month:'short', year:'numeric'}) : '';
+  // Unit-wise: same units/total as the tile (key = Project + Unit No), plus receipt count and last receipt date.
+  const uMap = {};
+  recs.forEach(x=>{ const k = x.r.project+'|'+x.r.unitNo; const u = uMap[k] || (uMap[k] = { n:0, last:null }); u.n += 1; if(!u.last || x.d > u.last) u.last = x.d; });
+  const unitRows = (kpiDrillData.collectionTotal || []).map(r => { const u = uMap[r.project+'|'+r.unitNo] || {n:0,last:null}; return { ...r, receipts:u.n, lastReceipt:dLabel(u.last), _last:u.last ? +u.last : 0 }; })
+    .sort((a,b)=> b.total - a.total);
+  // Customer-wise: every unit a customer has paid on, added together.
+  const cMap = {};
+  recs.forEach(x=>{
+    const name = String(x.r.customer || '').trim() || '(no customer name)';
+    const k = name.toLowerCase();
+    const c = cMap[k] || (cMap[k] = { customer:name, projects:new Set(), units:new Set(), receipts:0, total:0, last:null });
+    c.projects.add(x.r.project); c.units.add(x.r.project+'|'+x.r.unitNo); c.receipts += 1; c.total += x.r.amount;
+    if(!c.last || x.d > c.last) c.last = x.d;
+  });
+  const unitNosOf = c => [...c.units].map(u => u.slice(u.indexOf('|')+1)).join(', ');
+  const customerRows = Object.values(cMap).map(c => ({ customer:c.customer, projects:[...c.projects].join(', '), unitNos:unitNosOf(c), units:c.units.size, receipts:c.receipts, lastReceipt:dLabel(c.last), total:c.total }))
+    .sort((a,b)=> b.total - a.total);
   const tot = ' · Total ' + fmtINRCr(total);
   const periodCols = (label) => [
     {key:'label', label, align:'left'},
@@ -4342,7 +4360,20 @@ function buildCollectionViews(){
     {key:'amount', label:'Collected', fmt:fmtINRCr},
   ];
   return [
-    { label:'Unit-wise', columns: KPI_DRILL_COLUMNS.collection, rows: kpiDrillData.collectionTotal || [], note: tot },
+    { label:'Unit-wise', columns: KPI_DRILL_COLUMNS.collection.slice(0,-1).concat([
+        {key:'receipts', label:'Receipts', fmt:fmtNum},
+        {key:'lastReceipt', label:'Last Receipt', align:'left'},
+        {key:'total', label:'Total Collected', fmt:fmtINRCr},
+      ]), rows: unitRows, note: tot },
+    { label:'Customer-wise', columns: [
+        {key:'customer', label:'Customer', align:'left'},
+        {key:'projects', label:'Project', align:'left'},
+        {key:'unitNos', label:'Unit No(s)', align:'left'},
+        {key:'units', label:'Units', fmt:fmtNum},
+        {key:'receipts', label:'Receipts', fmt:fmtNum},
+        {key:'lastReceipt', label:'Last Receipt', align:'left'},
+        {key:'total', label:'Total Collected', fmt:fmtINRCr},
+      ], rows: customerRows, note: tot },
     { label:'Month-wise', columns: periodCols('Month'), rows: months, note: tot },
     { label:'Date-wise', columns: periodCols('Date'), rows: days, note: tot },
     { label:'Receipt-wise', columns: [
