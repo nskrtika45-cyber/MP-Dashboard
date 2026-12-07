@@ -226,6 +226,9 @@
   .hero-half .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;opacity:.85;margin-bottom:8px;}
   .hero-half .big{font-family:'Fraunces',serif;font-size:36px;font-weight:700;line-height:1;margin-bottom:6px;}
   .hero-half .sub2{font-size:12.5px;opacity:.9;}
+  .hero-half[data-drill]{cursor:pointer;transition:filter .15s;}
+  .hero-half[data-drill]:hover{filter:brightness(1.08);}
+  .hero-half[data-drill]:hover::after{content:"View records \2192";position:absolute;right:16px;top:14px;font-size:10.5px;font-weight:600;color:#fff;opacity:.9;}
   .hero-bar{height:6px;background:rgba(255,255,255,.35);position:relative;margin-top:8px;}
   .hero-bar .fill{position:absolute;left:0;top:0;bottom:0;background:#fff;}
   /* Filter bar */
@@ -2906,7 +2909,7 @@ function renderHero(){
   const soldPct = 100 - availPct;
   const mspOfListedPct = t.availValue ? (t.availValueMSP/t.availValue*100) : 0;
   const mspCard = hasMSPData ? `
-    <div class="hero-half msp">
+    <div class="hero-half msp" data-drill="avail">
       <div class="lbl">Unsold (MSP)</div>
       <div class="big num">${fmtINRCr(t.availValueMSP)}</div>
       <div class="sub2">${fmtNum(t.availUnits)} units &middot; ${mspOfListedPct.toFixed(1)}% of Listed value</div>
@@ -2914,14 +2917,14 @@ function renderHero(){
     </div>` : '';
   document.getElementById('heroSplit').className = 'hero-split' + (hasMSPData ? ' has-msp' : '');
   document.getElementById('heroSplit').innerHTML = `
-    <div class="hero-half avail">
+    <div class="hero-half avail" data-drill="avail">
       <div class="lbl">Unsold (Listed)</div>
       <div class="big num">${fmtINRCr(t.availValue)}</div>
       <div class="sub2">${fmtNum(t.availUnits)} units &middot; ${availPct.toFixed(1)}% of portfolio</div>
       <div class="hero-bar"><div class="fill" style="width:${availPct}%"></div></div>
     </div>
     ${mspCard}
-    <div class="hero-half sold">
+    <div class="hero-half sold" data-drill="sold">
       <div class="lbl">Sales Value</div>
       <div class="big num">${fmtINRCr(displayValue)}</div>
       <div class="sub2">${fmtNum(displayUnits)} units &middot; ${soldPct.toFixed(1)}% of portfolio</div>
@@ -3114,7 +3117,6 @@ function renderSoldPage(){
   kpiDrillData.totalFlatCost = showGross ? kpiDrillData.totalFlatCostGross : kpiDrillData.totalFlatCostNet;
   document.getElementById('kpiGridSold').innerHTML = [
     {lbl:'Sold Units', key:'sold', val: fmtNum(displayUnits), sub: showGross ? `across ${masterData.filter(m=>m.soldUnits>0).length} projects, incl. cancellations` : `across ${masterData.filter(m=>m.soldUnits>0).length} projects`},
-    {lbl:'Sales Value', key:'sold', val: fmtINRCr(displayValue), sub: soldValueSub},
     {lbl:'Sold Area', key:'sold', val: fmtNum(displayArea)+' sq.ft', sub: soldAreaSub},
     // Mirrors the Unsold page's "Avg Rate (Unsold)" tile, same per-sq.ft-of-value math, just on the
     // sold side — and moves with the same Booking Value toggle as Sales Value/Sold Area above it.
@@ -3210,10 +3212,8 @@ function renderAvailablePage(){
   kpiDrillData.hold = holdUnitData;   // Hold-only, for the dedicated "On Hold" tile below
   document.getElementById('kpiGridAvail').innerHTML = [
     {lbl:'Unsold Units', key:'avail', val: fmtNum(t.availUnits), sub:`across ${masterData.filter(m=>m.availUnits>0).length} projects &middot; incl. ${fmtNum(t.holdUnits)} on hold`},
-    {lbl:'Unsold (Listed)', key:'avail', val: fmtINRCr(t.availValue), sub:'Unsold inventory at listed price (Available + Hold)'},
-    // "Unsold (MSP)" only appears once a Sale & Stock Summary report with the 'NET AMOUNT (MSP)' column
-    // has actually been uploaded — showing it against older data would just read as a permanent ₹0.
-    ...(hasMSPData ? [{lbl:'Unsold (MSP)', key:'avail', val: fmtINRCr(t.availValueMSP), sub:'Unsold inventory at Minimum Selling Price (Available + Hold)'}] : []),
+    // Unsold (Listed) / Unsold (MSP) / Sales Value live in the clickable banner at the top of the page (heroSplit),
+    // so they are intentionally not repeated as separate tiles here.
     {lbl:'Unsold Area', key:'avail', val: fmtNum(availArea)+' sq.ft', sub:'Saleable area unsold (Available + Hold)'},
     {lbl:'Avg Rate (Unsold)', key:'avail', val: availArea ? '₹'+Math.round(t.availValue/availArea).toLocaleString('en-IN') : '—', sub:'per sq.ft, unsold stock (listed)'},
     // New: splits the combined Unsold figure above back out into plain-Available vs on-Hold, so it's
@@ -4337,7 +4337,7 @@ function getKpiDrillConfig(key){
     case 'projects': return { columns: KPI_DRILL_COLUMNS.projects, rows: masterData.filter(m=>m.totalUnits>0) };
     case 'activeProjects': return { columns: KPI_DRILL_COLUMNS.projects, rows: kpiDrillData.activeProjects || [] };
     case 'completedProjects': return { columns: KPI_DRILL_COLUMNS.projects, rows: kpiDrillData.completedProjects || [] };
-    case 'sold': return { columns: KPI_DRILL_COLUMNS.stockUnit, rows: kpiDrillData.sold || [] };
+    case 'sold': { const views = buildSalesViews(); return { columns: views[0].columns, rows: views[0].rows, views }; }
     case 'avail': return { columns: KPI_DRILL_COLUMNS.stockUnitAvail, rows: kpiDrillData.avail || [] };
     case 'hold': return { columns: KPI_DRILL_COLUMNS.stockUnitAvail, rows: kpiDrillData.hold || [] };
     case 'bookingBacklog': return { columns: KPI_DRILL_COLUMNS.booking, rows: kpiDrillData.bookingBacklog || [] };
@@ -4370,8 +4370,93 @@ function openKpiDrill(tileEl, key){
   const config = getKpiDrillConfig(key);
   if(!config) return;
   const lblEl = tileEl.querySelector('.lbl');
-  const subEl = tileEl.querySelector('.sub');
+  const subEl = tileEl.querySelector('.sub, .sub2');
   openDrillModal({ title: lblEl ? lblEl.textContent : 'Details', sub: subEl ? subEl.textContent : '', columns: config.columns, rows: config.rows, views: config.views });
+}
+// Sales Value / Sold Units / Sold Area: the same sold units viewed five ways (mirrors Total Collected).
+// All views use the exact unit list currently on screen (kpiDrillData.sold — respects every filter and the
+// Active / Including-Cancelled toggle), so every tab adds up to the Sales Value tile.
+function buildSalesViews(){
+  const rows0 = kpiDrillData.sold || [];
+  // customer name per unit — Stock Summary has none, so take it from Customer Details (active booking
+  // for live units; the cancelled booking for units "added back" when cancellations are included)
+  const custBy = {};
+  RAW.customerRecords.forEach(r => {
+    const k = sourceKeyOf(r); const o = custBy[k] || (custBy[k] = {});
+    if(isActiveBooking(r)){ if(!o.active) o.active = r.customer; }
+    else if(r.status === 'Cancelled'){ if(!o.cancelled) o.cancelled = r.customer; }
+  });
+  const rows = rows0.map(r => {
+    const o = custBy[sourceKeyOf(r)] || {};
+    const nm = r.status === 'Cancelled (added back)' ? (o.cancelled || o.active) : (o.active || o.cancelled);
+    return { ...r, customer: String(nm || '').trim() };
+  });
+  const val = r => r.amount || 0, area = r => r.area || 0;
+  const total = rows.reduce((a,r)=>a+val(r),0);
+  const tot = ' · Total ' + fmtINRCr(total);
+  const dLabel = d => d.toLocaleDateString('en-IN',{day:'2-digit', month:'short', year:'numeric'});
+  const withD = rows.map(r => ({ r, d: parseDateAny(r.bookingDate) }));
+  const group = (keyFn, labelFn) => {
+    const m = {};
+    withD.forEach(x => { const k = x.d ? keyFn(x.d) : '9999'; if(!m[k]) m[k] = { k, label: x.d ? labelFn(x.d) : '(no booking date)', units:0, area:0, value:0 }; const g = m[k]; g.units++; g.area += area(x.r); g.value += val(x.r); });
+    return Object.values(m).sort((a,b)=> a.k < b.k ? -1 : 1).map(g => ({ label:g.label, units:g.units, area:g.area, value:g.value, avg: g.area ? g.value/g.area : 0 }));
+  };
+  const mk = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+  const dk = d => mk(d)+'-'+String(d.getDate()).padStart(2,'0');
+  const periodCols = label => [
+    {key:'label', label, align:'left'},
+    {key:'units', label:'Units Sold', fmt:fmtNum},
+    {key:'area', label:'Area (sq.ft)', fmt:fmtNum},
+    {key:'value', label:'Sales Value', fmt:fmtINRCr},
+    {key:'avg', label:'Avg Rate / sq.ft', fmt:v => v ? '₹'+Math.round(v).toLocaleString('en-IN') : '—'},
+  ];
+  const months = group(mk, d => d.toLocaleString('en-IN',{month:'short', year:'numeric'}));
+  const days = group(dk, dLabel);
+  // Customer-wise
+  const cMap = {};
+  withD.forEach(x => {
+    const name = x.r.customer || '(no customer name)', k = name.toLowerCase();
+    const c = cMap[k] || (cMap[k] = { customer:name, projects:new Set(), units:[], area:0, value:0, first:null, last:null });
+    c.projects.add(x.r.project); c.units.push(x.r.unitNo); c.area += area(x.r); c.value += val(x.r);
+    if(x.d){ if(!c.first || x.d < c.first) c.first = x.d; if(!c.last || x.d > c.last) c.last = x.d; }
+  });
+  const customerRows = Object.values(cMap).map(c => ({ customer:c.customer, projects:[...c.projects].join(', '), unitNos:c.units.join(', '), units:c.units.length, area:c.area, firstBooking:c.first ? dLabel(c.first) : '', lastBooking:c.last ? dLabel(c.last) : '', value:c.value })).sort((a,b)=> b.value - a.value);
+  // Project-wise
+  const pMap = {};
+  rows.forEach(r => { const p = pMap[r.project] || (pMap[r.project] = { project:r.project, units:0, area:0, value:0 }); p.units++; p.area += area(r); p.value += val(r); });
+  const projectRows = Object.values(pMap).map(p => ({ ...p, avg: p.area ? p.value/p.area : 0 })).sort((a,b)=> b.value - a.value);
+  const unitRows = rows.slice().sort((a,b)=> val(b) - val(a));
+  return [
+    { label:'Unit-wise', columns: [
+        {key:'project', label:'Project', align:'left'},
+        {key:'location', label:'Location', align:'left', compute: r => getActiveLocation(r.project)},
+        {key:'subProject', label:'Sub Project', align:'left'},
+        {key:'unitNo', label:'Unit No', align:'left'},
+        {key:'customer', label:'Customer', align:'left'},
+        {key:'unitType', label:'Unit Type', align:'left'},
+        {key:'area', label:'Area (sq.ft)', fmt:fmtNum},
+        {key:'bookingDate', label:'Booking Date', align:'left'},
+        {key:'amount', label:'Sales Value', fmt:fmtINRCr},
+        {key:'status', label:'Status', align:'left'},
+      ], rows: unitRows, note: tot },
+    { label:'Customer-wise', columns: [
+        {key:'customer', label:'Customer', align:'left'},
+        {key:'projects', label:'Project(s)', align:'left'},
+        {key:'unitNos', label:'Unit No(s)', align:'left'},
+        {key:'units', label:'Units', fmt:fmtNum},
+        {key:'area', label:'Area (sq.ft)', fmt:fmtNum},
+        {key:'firstBooking', label:'First Booking', align:'left'},
+        {key:'lastBooking', label:'Last Booking', align:'left'},
+        {key:'value', label:'Sales Value', fmt:fmtINRCr},
+      ], rows: customerRows, note: tot },
+    { label:'Month-wise', columns: periodCols('Month'), rows: months, note: tot },
+    { label:'Date-wise', columns: periodCols('Booking Date'), rows: days, note: tot },
+    { label:'Project-wise', columns: [
+        {key:'project', label:'Project', align:'left'},
+        {key:'location', label:'Location', align:'left', compute: r => getActiveLocation(r.project)},
+        ...periodCols('x').slice(1),
+      ], rows: projectRows, note: tot },
+  ];
 }
 // Total Collected: the same money viewed four ways. Unit-wise is the cumulative per unit (as before);
 // Month-wise / Date-wise add up the dated receipts; Receipt-wise lists every receipt. All four use the
@@ -4597,6 +4682,11 @@ function closeKpiDrill(){
 }
 document.getElementById('kpiGridMaster').addEventListener('click', (e)=>{
   const tile = e.target.closest('.kpi');
+  if(!tile || !tile.dataset.drill) return;
+  openKpiDrill(tile, tile.dataset.drill);
+});
+document.getElementById('heroSplit').addEventListener('click', (e)=>{
+  const tile = e.target.closest('.hero-half');
   if(!tile || !tile.dataset.drill) return;
   openKpiDrill(tile, tile.dataset.drill);
 });
