@@ -1021,6 +1021,7 @@ function lookupProjectInfo(project){
   if(PROJECT_INFO[project]) return PROJECT_INFO[project];
   return PROJECT_INFO_LOOKUP[(''+project).toLowerCase().replace(/[^a-z0-9]/g,'')] || null;
 }
+function subProjectOf(r){ return String((r && r.subProject) || '').trim() || '(no sub project)'; }
 function getLocation(project){ const info = lookupProjectInfo(project); return (info && info.location) || 'Unmapped'; }
 
 // A project is "active" while it still has Available / Hold units in the Stock Summary report (unfiltered,
@@ -3152,7 +3153,7 @@ function renderSoldPage(){
         {lbl:'Channel Partner Sales Value', key:'channelCP', val: fmtINRCr(cpVal), sub: `${pct(cpVal, totVal)} of total sales value`},
         {lbl:'In-house Sold Units', key:'channelInHouse', val: fmtNum(ih.length), sub: `${pct(ih.length, totUnits)} of ${fmtNum(totUnits)} sold units &middot; other than Channel Partner`},
         {lbl:'In-house Sales Value', key:'channelInHouse', val: fmtINRCr(ihVal), sub: `${pct(ihVal, totVal)} of total sales value`},
-        {lbl:'Channel Partner rows not in Sales Value', key:'channelGap', val: fmtNum(channelSplit.gap.length), sub: `${fmtINRCr(gapValue)} &middot; Customer Details Report has ${fmtNum(channelSplit.custRows)} Channel Partner rows (${fmtINRCr(channelSplit.custValue)}, rate x area); ${fmtNum(gapCancelled)} cancelled, ${fmtNum(channelSplit.gap.length-gapCancelled)} not matched to a sold unit`},
+        {lbl:'Channel Partner rows not in Sales Value', key:'channelGap', val: fmtNum(channelSplit.gap.length), sub: `${fmtINRCr(gapValue)} &middot; ${fmtNum(gapCancelled)} cancelled` + (channelSplit.gap.length-gapCancelled > 0 ? ` &middot; ${fmtNum(channelSplit.gap.length-gapCancelled)} unmatched` : '')},
         {lbl:'Enquiry Sources', key:'channelSources', val: fmtNum(kpiDrillData.channelSources.length), sub: 'Click to see which sources count as Channel Partner' + noSrc},
       ].map(c=>`<div class="kpi" data-drill="${c.key}"><div class="lbl">${c.lbl}</div><div class="val num">${c.val}</div><div class="sub">${c.sub}</div></div>`).join('');
   }
@@ -4334,32 +4335,32 @@ const KPI_DRILL_COLUMNS = {
 };
 function getKpiDrillConfig(key){
   switch(key){
-    case 'projects': return { columns: KPI_DRILL_COLUMNS.projects, rows: masterData.filter(m=>m.totalUnits>0) };
-    case 'activeProjects': return { columns: KPI_DRILL_COLUMNS.projects, rows: kpiDrillData.activeProjects || [] };
-    case 'completedProjects': return { columns: KPI_DRILL_COLUMNS.projects, rows: kpiDrillData.completedProjects || [] };
+    case 'projects': return buildProjectViews(masterData.filter(m=>m.totalUnits>0));
+    case 'activeProjects': return buildProjectViews(kpiDrillData.activeProjects || []);
+    case 'completedProjects': return buildProjectViews(kpiDrillData.completedProjects || []);
     case 'sold': { const views = buildSalesViews(); return { columns: views[0].columns, rows: views[0].rows, views }; }
-    case 'avail': return { columns: KPI_DRILL_COLUMNS.stockUnitAvail, rows: kpiDrillData.avail || [] };
-    case 'hold': return { columns: KPI_DRILL_COLUMNS.stockUnitAvail, rows: kpiDrillData.hold || [] };
-    case 'bookingBacklog': return { columns: KPI_DRILL_COLUMNS.booking, rows: kpiDrillData.bookingBacklog || [] };
-    case 'bookingPeriod': return { columns: KPI_DRILL_COLUMNS.booking, rows: bookingData };
-    case 'agreementBacklog': return { columns: KPI_DRILL_COLUMNS.agreement, rows: kpiDrillData.agreementBacklog || [] };
-    case 'yetToSign': return { columns: KPI_DRILL_COLUMNS.yetToSign, rows: kpiDrillData.yetToSign || [] };
-    case 'yetToRegister': return { columns: KPI_DRILL_COLUMNS.yetToRegister, rows: kpiDrillData.yetToRegister || [] };
-    case 'agreementSigned': return { columns: KPI_DRILL_COLUMNS.agreement, rows: agreementSignedRows };
-    case 'agreementRegistered': return { columns: KPI_DRILL_COLUMNS.agreement, rows: agreementRegisteredRows };
+    case 'avail': return tileViewsConfig('avail', kpiDrillData.avail || []);
+    case 'hold': return tileViewsConfig('hold', kpiDrillData.hold || []);
+    case 'bookingBacklog': return tileViewsConfig('bookingBacklog', kpiDrillData.bookingBacklog || []);
+    case 'bookingPeriod': return tileViewsConfig('bookingPeriod', bookingData);
+    case 'agreementBacklog': return tileViewsConfig('agreementBacklog', kpiDrillData.agreementBacklog || []);
+    case 'yetToSign': return tileViewsConfig('yetToSign', kpiDrillData.yetToSign || []);
+    case 'yetToRegister': return tileViewsConfig('yetToRegister', kpiDrillData.yetToRegister || []);
+    case 'agreementSigned': return tileViewsConfig('agreementSigned', agreementSignedRows);
+    case 'agreementRegistered': return tileViewsConfig('agreementRegistered', agreementRegisteredRows);
     case 'collectionTotal': { const views = buildCollectionViews(); return { columns: views[0].columns, rows: views[0].rows, views }; }
-    case 'outstanding': return { columns: KPI_DRILL_COLUMNS.outstanding, rows: outstandingData };
+    case 'outstanding': return tileViewsConfig('outstanding', outstandingData);
     case 'outstandingEstimate': return { columns: KPI_DRILL_COLUMNS.outstandingEstimate, rows: kpiDrillData.outstandingEstimate || [] };
-    case 'inAbeyance': return { columns: KPI_DRILL_COLUMNS.outstanding, rows: kpiDrillData.inAbeyance || [] };
-    case 'cancellations': return { columns: KPI_DRILL_COLUMNS.cancellation, rows: kpiDrillData.cancellations || [] };
-    case 'unitSwap': return { columns: KPI_DRILL_COLUMNS.cancellation, rows: kpiDrillData.unitSwap || [] };
-    case 'totalFlatCost': return { columns: KPI_DRILL_COLUMNS.totalFlatCost, rows: kpiDrillData.totalFlatCost || [] };
-    case 'allotmentGiven': return { columns: KPI_DRILL_COLUMNS.allotmentGiven, rows: kpiDrillData.allotmentGiven || [] };
-    case 'possessionGiven': return { columns: KPI_DRILL_COLUMNS.possessionGiven, rows: kpiDrillData.possessionGiven || [] };
-    case 'deedHandover': return { columns: KPI_DRILL_COLUMNS.deedHandover, rows: kpiDrillData.deedHandover || [] };
-    case 'unitTypeWise': return { columns: KPI_DRILL_COLUMNS.unitTypeWise, rows: unitTypeWiseData };
-    case 'channelCP': return { columns: KPI_DRILL_COLUMNS.channelUnit, rows: kpiDrillData.channelCP || [] };
-    case 'channelInHouse': return { columns: KPI_DRILL_COLUMNS.channelUnit, rows: kpiDrillData.channelInHouse || [] };
+    case 'inAbeyance': return tileViewsConfig('inAbeyance', kpiDrillData.inAbeyance || []);
+    case 'cancellations': return tileViewsConfig('cancellations', kpiDrillData.cancellations || []);
+    case 'unitSwap': return tileViewsConfig('unitSwap', kpiDrillData.unitSwap || []);
+    case 'totalFlatCost': return tileViewsConfig('totalFlatCost', kpiDrillData.totalFlatCost || []);
+    case 'allotmentGiven': return tileViewsConfig('allotmentGiven', kpiDrillData.allotmentGiven || []);
+    case 'possessionGiven': return tileViewsConfig('possessionGiven', kpiDrillData.possessionGiven || []);
+    case 'deedHandover': return tileViewsConfig('deedHandover', kpiDrillData.deedHandover || []);
+    case 'unitTypeWise': return buildUnitTypeViews();
+    case 'channelCP': return tileViewsConfig('channelCP', kpiDrillData.channelCP || []);
+    case 'channelInHouse': return tileViewsConfig('channelInHouse', kpiDrillData.channelInHouse || []);
     case 'channelGap': return { columns: KPI_DRILL_COLUMNS.channelGap, rows: kpiDrillData.channelGap || [] };
     case 'channelSources': return { columns: KPI_DRILL_COLUMNS.channelSources, rows: kpiDrillData.channelSources || [] };
     default: return null;
@@ -4372,6 +4373,125 @@ function openKpiDrill(tileEl, key){
   const lblEl = tileEl.querySelector('.lbl');
   const subEl = tileEl.querySelector('.sub, .sub2');
   openDrillModal({ title: lblEl ? lblEl.textContent : 'Details', sub: subEl ? subEl.textContent : '', columns: config.columns, rows: config.rows, views: config.views });
+}
+// Generic tabbed views for any tile whose records are one row per unit: Unit-wise (the original table),
+// Customer-wise, Month-wise, Date-wise (only when the tile has a date), Project-wise, plus any extra
+// "group by" tabs the tile asks for. Every tab is built from the same rows the tile is showing, so each
+// one adds up to the tile's figure (checked by the Date/Month tabs including a "(no date)" bucket).
+//   spec = { cols, dateKey, dateLabel, sums:[{key,label,fmt}], areaKey, units:'Units', custLookup, extra:[{label,key,title}] }
+function buildTileViews(rows0, spec){
+  const sums = spec.sums, primary = sums[0];
+  const custBy = {};
+  if(!spec.noCust && (spec.custLookup || !rows0.some(r => r.customer))){
+    RAW.customerRecords.forEach(r => { const k = sourceKeyOf(r); const o = custBy[k] || (custBy[k] = {});
+      if(isActiveBooking(r)){ if(!o.active) o.active = r.customer; } else if(!o.other) o.other = r.customer; });
+  }
+  const rows = rows0.map(r => {
+    if(r.customer) return r;
+    const o = custBy[sourceKeyOf(r)] || {};
+    return { ...r, customer: String(o.active || o.other || '').trim() };
+  });
+  const hasCust = !spec.noCust && rows.some(r => r.customer);
+  const num = (r,k) => +r[k] || 0;
+  const total = rows.reduce((a,r)=>a+num(r,primary.key),0);
+  const tot = ' · Total ' + (primary.fmt || fmtINRCr)(total);
+  const dLabel = d => d.toLocaleDateString('en-IN',{day:'2-digit', month:'short', year:'numeric'});
+  const unitsLbl = spec.units || 'Units';
+  const sumCols = [{key:'units', label:unitsLbl, fmt:fmtNum}]
+    .concat(spec.areaKey ? [{key:'area', label:'Area (sq.ft)', fmt:fmtNum}] : [])
+    .concat(sums.map((c,i) => ({ key:'s'+i, label:c.label, fmt:c.fmt || fmtINRCr })));
+  const addTo = (g, r) => { g.units++; if(spec.areaKey) g.area += num(r,spec.areaKey); sums.forEach((c,i) => { g['s'+i] += num(r,c.key); }); };
+  const blank = () => { const g = { units:0, area:0 }; sums.forEach((c,i) => { g['s'+i] = 0; }); return g; };
+  const groupBy = (keyFn, labelFn) => { const m = {}; rows.forEach(r => { const k = keyFn(r); const g = m[k] || (m[k] = Object.assign(blank(), { _k:k, label:labelFn(r) })); addTo(g, r); }); return Object.values(m); };
+  const byTotalDesc = (a,b) => b.s0 - a.s0;
+  const view = (label, firstCol, list, extraCols) => ({ label, columns:[firstCol].concat(extraCols || [], sumCols), rows:list, note:tot });
+  const out = [];
+  // Unit-wise = the tile's own table (customer column added when the report has none)
+  let cols = spec.cols;
+  if(hasCust && !cols.some(c => c.key === 'customer')){ const i = cols.findIndex(c => c.key === 'unitNo'); cols = cols.slice(0, i+1).concat([{key:'customer', label:'Customer', align:'left'}], cols.slice(i+1)); }
+  out.push({ label:'Unit-wise', columns:cols, rows, note:tot });
+  if(hasCust){
+    const m = {};
+    rows.forEach(r => { const name = r.customer || '(no customer name)', k = name.toLowerCase(); const g = m[k] || (m[k] = Object.assign(blank(), { customer:name, projects:new Set(), unitNos:[] })); g.projects.add(r.project); g.unitNos.push(r.unitNo); addTo(g, r); });
+    const list = Object.values(m).map(g => ({ ...g, projects:[...g.projects].join(', '), unitNos:g.unitNos.join(', ') })).sort(byTotalDesc);
+    out.push({ label:'Customer-wise', columns:[{key:'customer', label:'Customer', align:'left'},{key:'projects', label:'Project(s)', align:'left'},{key:'unitNos', label:'Unit No(s)', align:'left'}].concat(sumCols), rows:list, note:tot });
+  }
+  if(spec.dateKey){
+    const dd = r => parseDateAny(r[spec.dateKey]);
+    const mk = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+    const run = (keyFn, labelFn) => groupBy(r => { const d = dd(r); return d ? keyFn(d) : '9999'; }, r => { const d = dd(r); return d ? labelFn(d) : '(no date)'; }).sort((a,b)=> a._k < b._k ? -1 : 1);
+    out.push(view('Month-wise', {key:'label', label:'Month', align:'left'}, run(mk, d => d.toLocaleString('en-IN',{month:'short', year:'numeric'}))));
+    out.push(view('Date-wise', {key:'label', label:spec.dateLabel || 'Date', align:'left'}, run(d => mk(d)+'-'+String(d.getDate()).padStart(2,'0'), dLabel)));
+  }
+  out.push(view('Project-wise', {key:'label', label:'Project', align:'left'}, groupBy(r => r.project, r => r.project).sort(byTotalDesc),
+    [{key:'location', label:'Location', align:'left', compute: r => getActiveLocation(r.label)}]));
+  { // Sub Project-wise — same sums, one row per Project + Sub Project
+    const spKey = r => r.project + '||' + subProjectOf(r);
+    const list = groupBy(spKey, r => r.project).sort(byTotalDesc);
+    const subOf = {}; rows.forEach(r => { subOf[spKey(r)] = subProjectOf(r); });
+    list.forEach(g => { g.subProject = subOf[g._k]; });
+    out.push(view('Sub Project-wise', {key:'label', label:'Project', align:'left'}, list,
+      [{key:'location', label:'Location', align:'left', compute: r => getActiveLocation(r.label)}, {key:'subProject', label:'Sub Project', align:'left'}]));
+  }
+  (spec.extra || []).forEach(x => out.push(view(x.label, {key:'label', label:x.title, align:'left'}, groupBy(r => String(x.get ? x.get(r) : r[x.key] || '') || '(blank)', r => String(x.get ? x.get(r) : r[x.key] || '') || '(blank)').sort(byTotalDesc))));
+  // rename s0.. keys back onto each row so the table's plain key lookup works
+  out.forEach(v => { if(v.label !== 'Unit-wise') v.rows = v.rows.map(r => { const o = { ...r }; sums.forEach((c,i) => { o['s'+i] = r['s'+i]; }); return o; }); });
+  return out;
+}
+const TILE_VIEW_SPECS = {
+  bookingBacklog:      { cols:'booking',  dateKey:'bookingDate', dateLabel:'Booking Date', areaKey:'area', sums:[{key:'bookingValue', label:'Booking Value'}] },
+  bookingPeriod:       { cols:'booking',  dateKey:'bookingDate', dateLabel:'Booking Date', areaKey:'area', sums:[{key:'bookingValue', label:'Booking Value'}], extra:[{label:'Unit Type-wise', title:'Unit Type', key:'unitType'}] },
+  agreementBacklog:    { cols:'agreement', dateKey:'agreementDate', dateLabel:'Agreement Date', sums:[{key:'agreementValue', label:'Agreement Value'}] },
+  agreementSigned:     { cols:'agreement', dateKey:'agreementDate', dateLabel:'Agreement Date', sums:[{key:'agreementValue', label:'Agreement Value'}] },
+  agreementRegistered: { cols:'agreement', dateKey:'regnDate', dateLabel:'Registration Date', sums:[{key:'agreementValue', label:'Agreement Value'}] },
+  yetToSign:           { cols:'yetToSign', dateKey:'bookingDate', dateLabel:'Booking Date', sums:[{key:'agreementValue', label:'Agreement Value'}] },
+  yetToRegister:       { cols:'yetToRegister', dateKey:'bookingDate', dateLabel:'Booking Date', sums:[{key:'agreementValue', label:'Agreement Value'}] },
+  outstanding:         { cols:'outstanding', sums:[{key:'netReceivable', label:'Outstanding'},{key:'totalCost', label:'Total Cost'},{key:'totalReceived', label:'Total Received'},{key:'netDue', label:'Net Due as per Stage'}], extra:[{label:'Status-wise', title:'Status', key:'status'}] },
+  inAbeyance:          { cols:'outstanding', sums:[{key:'netReceivable', label:'Outstanding'},{key:'totalCost', label:'Total Cost'},{key:'totalReceived', label:'Total Received'},{key:'netDue', label:'Net Due as per Stage'}] },
+  cancellations:       { cols:'cancellation', dateKey:'cancellationDate', dateLabel:'Cancellation Date', sums:[{key:'unitValue', label:'Unit Value'}], extra:[{label:'Reason-wise', title:'Cancellation Reason', key:'reason'},{label:'Source-wise', title:'Enquiry Source', key:'sourceType'}] },
+  unitSwap:            { cols:'cancellation', dateKey:'cancellationDate', dateLabel:'Cancellation Date', sums:[{key:'unitValue', label:'Unit Value'}], extra:[{label:'Reason-wise', title:'Cancellation Reason', key:'reason'}] },
+  totalFlatCost:       { cols:'totalFlatCost', dateKey:'bookingDate', dateLabel:'Booking Date', areaKey:'area', sums:[{key:'totalFlatCost', label:'Total Flat Cost'}] },
+  allotmentGiven:      { cols:'allotmentGiven', dateKey:'allotmentDate', dateLabel:'Allotment Date', sums:[{key:'totalFlatCost', label:'Total Flat Cost'}] },
+  possessionGiven:     { cols:'possessionGiven', dateKey:'possessionDate', dateLabel:'Possession Date', sums:[{key:'totalFlatCost', label:'Total Flat Cost'}] },
+  deedHandover:        { cols:'deedHandover', dateKey:'deedHandoverDate', dateLabel:'Deed Handover Date', sums:[{key:'totalFlatCost', label:'Total Flat Cost'}] },
+  channelCP:           { cols:'channelUnit', dateKey:'bookingDate', dateLabel:'Booking Date', areaKey:'area', custLookup:true, sums:[{key:'amount', label:'Sales Value'}], extra:[{label:'Source-wise', title:'Enquiry Source', key:'sourceType'}] },
+  channelInHouse:      { cols:'channelUnit', dateKey:'bookingDate', dateLabel:'Booking Date', areaKey:'area', custLookup:true, sums:[{key:'amount', label:'Sales Value'}], extra:[{label:'Source-wise', title:'Enquiry Source', key:'sourceType'}] },
+  avail:               { cols:'stockUnitAvail', areaKey:'area', noCust:true, units:'Units Unsold', sums:[{key:'amount', label:'Listed Value'},{key:'amountMSP', label:'MSP Value'}], extra:[{label:'Unit Type-wise', title:'Unit Type', key:'unitType'},{label:'Location-wise', title:'Location', get: r => getLocation(r.project)}] },
+  hold:                { cols:'stockUnitAvail', areaKey:'area', noCust:true, units:'Units on Hold', sums:[{key:'amount', label:'Listed Value'},{key:'amountMSP', label:'MSP Value'}], extra:[{label:'Unit Type-wise', title:'Unit Type', key:'unitType'},{label:'Location-wise', title:'Location', get: r => getLocation(r.project)}] },
+};
+function tileViewsConfig(key, rows){
+  const sp = TILE_VIEW_SPECS[key]; if(!sp) return null;
+  const views = buildTileViews(rows, { ...sp, cols: KPI_DRILL_COLUMNS[sp.cols] });
+  return { columns: views[0].columns, rows: views[0].rows, views };
+}
+// Project-level tiles (Active / Completed Projects, Total Units...): the project table plus a Sub Project-wise tab,
+// rebuilt from the same filtered sold / unsold unit lists the project table is built from.
+function buildProjectViews(projectRows){
+  const names = new Set(projectRows.map(r => r.project));
+  const m = {};
+  const get = r => { const k = r.project+'||'+subProjectOf(r); return m[k] || (m[k] = { project:r.project, subProject:subProjectOf(r), totalUnits:0, soldUnits:0, availUnits:0, blockedUnits:0, soldValue:0, availValue:0, totalValue:0 }); };
+  soldUnitData.forEach(r => { if(!names.has(r.project)) return; const g = get(r); g.soldUnits++; g.soldValue += r.amount||0; });
+  availUnitData.forEach(r => { if(!names.has(r.project)) return; const g = get(r); g.availUnits++; g.availValue += r.amount||0; });
+  // Total Units / Blocked Units come from the whole Stock Summary (they don't move with the FY / Month filter,
+  // exactly like the project table); Sold follows the period filter, Unsold is the live snapshot.
+  RAW.stockUnitRecords.forEach(r => { if(!names.has(r.project) || !matchesProject(r, filterState.project)) return; const g = get(r); g.totalUnits++; if(r.status !== 'Sold' && r.status !== 'Available' && r.status !== 'Hold') g.blockedUnits++; });
+  const subRows = Object.values(m).map(g => ({ ...g, totalValue:g.soldValue+g.availValue })).sort((a,b)=> b.totalValue - a.totalValue);
+  const cols = KPI_DRILL_COLUMNS.projects;
+  const subCols = cols.flatMap(c => c.key === 'location' ? [c, {key:'subProject', label:'Sub Project', align:'left'}] : [c]);
+  const note = ' · ' + projectRows.length + ' projects · ' + subRows.length + ' sub projects';
+  const views = [ { label:'Project-wise', columns:cols, rows:projectRows }, { label:'Sub Project-wise', columns:subCols, rows:subRows, note } ];
+  return { columns: cols, rows: projectRows, views };
+}
+// Unit Types tile: Project x Unit Type (original) plus the same split down to Sub Project.
+function buildUnitTypeViews(){
+  const m = {};
+  const add = (r, f) => { const t = (r.unitType && String(r.unitType).trim()) || 'Unspecified'; const k = r.project+'||'+subProjectOf(r)+'||'+t;
+    const g = m[k] || (m[k] = { project:r.project, subProject:subProjectOf(r), unitType:t, sold:0, unsold:0, total:0 }); g[f]++; g.total++; };
+  soldUnitData.forEach(r => add(r, 'sold')); availUnitData.forEach(r => add(r, 'unsold'));
+  const rows = Object.values(m).sort((a,b)=> a.project.localeCompare(b.project) || a.subProject.localeCompare(b.subProject) || a.unitType.localeCompare(b.unitType));
+  const cols = KPI_DRILL_COLUMNS.unitTypeWise;
+  const subCols = cols.flatMap(c => c.key === 'location' ? [c, {key:'subProject', label:'Sub Project', align:'left'}] : [c]);
+  return { columns: cols, rows: unitTypeWiseData, views:[ { label:'Project-wise', columns:cols, rows:unitTypeWiseData }, { label:'Sub Project-wise', columns:subCols, rows } ] };
 }
 // Sales Value / Sold Units / Sold Area: the same sold units viewed five ways (mirrors Total Collected).
 // All views use the exact unit list currently on screen (kpiDrillData.sold — respects every filter and the
@@ -4426,6 +4546,9 @@ function buildSalesViews(){
   rows.forEach(r => { const p = pMap[r.project] || (pMap[r.project] = { project:r.project, units:0, area:0, value:0 }); p.units++; p.area += area(r); p.value += val(r); });
   const projectRows = Object.values(pMap).map(p => ({ ...p, avg: p.area ? p.value/p.area : 0 })).sort((a,b)=> b.value - a.value);
   const unitRows = rows.slice().sort((a,b)=> val(b) - val(a));
+  const spMap = {};
+  rows.forEach(r => { const k = r.project+'||'+subProjectOf(r); const p = spMap[k] || (spMap[k] = { project:r.project, subProject:subProjectOf(r), units:0, area:0, value:0 }); p.units++; p.area += area(r); p.value += val(r); });
+  const subProjectRows = Object.values(spMap).map(p => ({ ...p, avg: p.area ? p.value/p.area : 0 })).sort((a,b)=> b.value - a.value);
   return [
     { label:'Unit-wise', columns: [
         {key:'project', label:'Project', align:'left'},
@@ -4456,6 +4579,12 @@ function buildSalesViews(){
         {key:'location', label:'Location', align:'left', compute: r => getActiveLocation(r.project)},
         ...periodCols('x').slice(1),
       ], rows: projectRows, note: tot },
+    { label:'Sub Project-wise', columns: [
+        {key:'project', label:'Project', align:'left'},
+        {key:'location', label:'Location', align:'left', compute: r => getActiveLocation(r.project)},
+        {key:'subProject', label:'Sub Project', align:'left'},
+        ...periodCols('x').slice(1),
+      ], rows: subProjectRows, note: tot },
   ];
 }
 // Total Collected: the same money viewed four ways. Unit-wise is the cumulative per unit (as before);
@@ -4492,6 +4621,9 @@ function buildCollectionViews(){
   const customerRows = Object.values(cMap).map(c => ({ customer:c.customer, projects:[...c.projects].join(', '), unitNos:unitNosOf(c), units:c.units.size, receipts:c.receipts, lastReceipt:dLabel(c.last), total:c.total }))
     .sort((a,b)=> b.total - a.total);
   const tot = ' · Total ' + fmtINRCr(total);
+  const collByProject = bySub => { const m = {};
+    recs.forEach(x => { const k = x.r.project + (bySub ? '||'+subProjectOf(x.r) : ''); const g = m[k] || (m[k] = { project:x.r.project, subProject:subProjectOf(x.r), receipts:0, units:new Set(), amount:0 }); g.receipts++; g.units.add(collUnitKey(x.r)); g.amount += x.r.amount; });
+    return Object.values(m).map(g => ({ ...g, units:g.units.size })).sort((a,b)=> b.amount - a.amount); };
   const periodCols = (label) => [
     {key:'label', label, align:'left'},
     {key:'receipts', label:'Receipts', fmt:fmtNum},
@@ -4515,6 +4647,17 @@ function buildCollectionViews(){
       ], rows: customerRows, note: tot },
     { label:'Month-wise', columns: periodCols('Month'), rows: months, note: tot },
     { label:'Date-wise', columns: periodCols('Date'), rows: days, note: tot },
+    { label:'Project-wise', columns: [
+        {key:'project', label:'Project', align:'left'},
+        {key:'location', label:'Location', align:'left', compute: r => getActiveLocation(r.project)},
+        ...periodCols('x').slice(1),
+      ], rows: collByProject(false), note: tot },
+    { label:'Sub Project-wise', columns: [
+        {key:'project', label:'Project', align:'left'},
+        {key:'location', label:'Location', align:'left', compute: r => getActiveLocation(r.project)},
+        {key:'subProject', label:'Sub Project', align:'left'},
+        ...periodCols('x').slice(1),
+      ], rows: collByProject(true), note: tot },
     { label:'Receipt-wise', columns: [
         {key:'dateLabel', label:'Receipt Date', align:'left'},
         {key:'project', label:'Project', align:'left'},
