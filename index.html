@@ -3212,7 +3212,7 @@ function renderAvailablePage(){
   kpiDrillData.avail = availUnitData; // cached for the KPI drill-down modal (Available + Hold combined)
   kpiDrillData.hold = holdUnitData;   // Hold-only, for the dedicated "On Hold" tile below
   document.getElementById('kpiGridAvail').innerHTML = [
-    {lbl:'Unsold Price Range', key:'availRange', val: (() => { const v = availUnitData.map(r => +r.amount).filter(x => x > 0); return v.length ? fmtINRCr(Math.min(...v)) + ' – ' + fmtINRCr(Math.max(...v)) : '—'; })(), sub:'Lowest – highest priced unsold unit (listed) &middot; click for Sub Project-wise min / max'},
+    {lbl:'Unsold Price Range', key:'availRange', val: (() => { const v = availUnitData.filter(r => +r.amount > 0); if(!v.length) return '—'; const lo = Math.min(...v.map(r => +r.amount)), hi = Math.max(...v.map(r => +r.amount)); return fmtINRCr(lo) + ' – ' + fmtINRCr(hi); })(), sub: (() => { const v = availUnitData.filter(r => +r.amount > 0); if(!v.length) return 'No unsold units for the current filter'; const lo = v.reduce((m,r) => +r.amount < +m.amount ? r : m), hi = v.reduce((m,r) => +r.amount > +m.amount ? r : m); const tag = r => `${r.unitNo} &middot; ${r.project}${subProjectOf(r) !== r.project ? ' / ' + subProjectOf(r) : ''}`; return `Lowest: ${tag(lo)} (${fmtINRCr(lo.amount)})<br>Highest: ${tag(hi)} (${fmtINRCr(hi.amount)})<br>Click for sub project / unit type-wise lowest &amp; highest`; })()},
     {lbl:'Unsold Units', key:'avail', val: fmtNum(t.availUnits), sub:`across ${masterData.filter(m=>m.availUnits>0).length} projects &middot; incl. ${fmtNum(t.holdUnits)} on hold`},
     // Unsold (Listed) / Unsold (MSP) / Sales Value live in the clickable banner at the top of the page (heroSplit),
     // so they are intentionally not repeated as separate tiles here.
@@ -4406,8 +4406,11 @@ function buildTileViews(rows0, spec){
   // each group, plus which unit carries the first field's lowest / highest value.
   const mm = spec.minmax || [];
   const mmFmt = v => (v === null || v === undefined) ? '—' : fmtINRCr(v);
-  mm.forEach((c,i) => { sumCols.push({key:'mn'+i, label:'Min '+c.label+' (per unit)', fmt:mmFmt}); sumCols.push({key:'mx'+i, label:'Max '+c.label+' (per unit)', fmt:mmFmt}); });
-  if(mm.length){ sumCols.push({key:'mnUnit', label:'Lowest-priced Unit', align:'left'}); sumCols.push({key:'mxUnit', label:'Highest-priced Unit', align:'left'}); }
+  // order: Lowest Unit | its price | Highest Unit | its price, then the other fields' min / max
+  mm.forEach((c,i) => {
+    if(i === 0){ sumCols.push({key:'mnUnit', label:'Lowest Unit', align:'left'}); sumCols.push({key:'mn0', label:'Lowest '+c.label+' Price', fmt:mmFmt}); sumCols.push({key:'mxUnit', label:'Highest Unit', align:'left'}); sumCols.push({key:'mx0', label:'Highest '+c.label+' Price', fmt:mmFmt}); }
+    else { sumCols.push({key:'mn'+i, label:'Lowest '+c.label+' Price', fmt:mmFmt}); sumCols.push({key:'mx'+i, label:'Highest '+c.label+' Price', fmt:mmFmt}); }
+  });
   const unitTag = r => (r.unitNo || '') + (r.unitType ? ' (' + r.unitType + ')' : '');
   const addTo = (g, r) => { g.units++; if(spec.areaKey) g.area += num(r,spec.areaKey); sums.forEach((c,i) => { g['s'+i] += num(r,c.key); });
     mm.forEach((c,i) => { const v = +r[c.key]; if(v > 0){
@@ -4445,6 +4448,16 @@ function buildTileViews(rows0, spec){
     out.push(view('Sub Project-wise', {key:'label', label:'Project', align:'left'}, list,
       [{key:'location', label:'Location', align:'left', compute: r => getActiveLocation(r.label)}, {key:'subProject', label:'Sub Project', align:'left'}]));
   }
+  if(spec.subType){ // Project > Sub Project > Unit Type (2BHK / 3BHK / Plot ...), each with its own lowest / highest unit
+    const utOf = r => String(r.unitType || '').trim() || 'Unspecified';
+    const k3 = r => r.project + '||' + subProjectOf(r) + '||' + utOf(r);
+    const list = groupBy(k3, r => r.project);
+    const meta = {}; rows.forEach(r => { meta[k3(r)] = { subProject:subProjectOf(r), unitTypeName:utOf(r) }; });
+    list.forEach(g => Object.assign(g, meta[g._k]));
+    list.sort((a,b) => a.label.localeCompare(b.label) || a.subProject.localeCompare(b.subProject) || a.unitTypeName.localeCompare(b.unitTypeName));
+    out.push(view('Sub Project + Unit Type', {key:'label', label:'Project', align:'left'}, list,
+      [{key:'location', label:'Location', align:'left', compute: r => getActiveLocation(r.label)}, {key:'subProject', label:'Sub Project', align:'left'}, {key:'unitTypeName', label:'Unit Type', align:'left'}]));
+  }
   (spec.extra || []).forEach(x => out.push(view(x.label, {key:'label', label:x.title, align:'left'}, groupBy(r => String(x.get ? x.get(r) : r[x.key] || '') || '(blank)', r => String(x.get ? x.get(r) : r[x.key] || '') || '(blank)').sort(byTotalDesc))));
   // rename s0.. keys back onto each row so the table's plain key lookup works
   out.forEach(v => { if(v.label !== 'Unit-wise') v.rows = v.rows.map(r => { const o = { ...r }; sums.forEach((c,i) => { o['s'+i] = r['s'+i]; }); return o; }); });
@@ -4468,15 +4481,17 @@ const TILE_VIEW_SPECS = {
   deedHandover:        { cols:'deedHandover', dateKey:'deedHandoverDate', dateLabel:'Deed Handover Date', sums:[{key:'totalFlatCost', label:'Total Flat Cost'}] },
   channelCP:           { cols:'channelUnit', dateKey:'bookingDate', dateLabel:'Booking Date', areaKey:'area', custLookup:true, sums:[{key:'amount', label:'Sales Value'}], extra:[{label:'Source-wise', title:'Enquiry Source', key:'sourceType'}] },
   channelInHouse:      { cols:'channelUnit', dateKey:'bookingDate', dateLabel:'Booking Date', areaKey:'area', custLookup:true, sums:[{key:'amount', label:'Sales Value'}], extra:[{label:'Source-wise', title:'Enquiry Source', key:'sourceType'}] },
-  avail:               { cols:'stockUnitAvail', areaKey:'area', noCust:true, minmax:[{key:'amount', label:'Listed'},{key:'amountMSP', label:'MSP'}], units:'Units Unsold', sums:[{key:'amount', label:'Listed Value'},{key:'amountMSP', label:'MSP Value'}], extra:[{label:'Unit Type-wise', title:'Unit Type', key:'unitType'},{label:'Location-wise', title:'Location', get: r => getLocation(r.project)}] },
-  availRange:          { cols:'stockUnitAvail', areaKey:'area', noCust:true, minmax:[{key:'amount', label:'Listed'},{key:'amountMSP', label:'MSP'}], units:'Units Unsold', sums:[{key:'amount', label:'Listed Value'},{key:'amountMSP', label:'MSP Value'}], extra:[{label:'Unit Type-wise', title:'Unit Type', key:'unitType'}] },
-  hold:                { cols:'stockUnitAvail', areaKey:'area', noCust:true, minmax:[{key:'amount', label:'Listed'},{key:'amountMSP', label:'MSP'}], units:'Units on Hold', sums:[{key:'amount', label:'Listed Value'},{key:'amountMSP', label:'MSP Value'}], extra:[{label:'Unit Type-wise', title:'Unit Type', key:'unitType'},{label:'Location-wise', title:'Location', get: r => getLocation(r.project)}] },
+  avail:               { cols:'stockUnitAvail', areaKey:'area', noCust:true, subType:true, minmax:[{key:'amount', label:'Listed'},{key:'amountMSP', label:'MSP'}], units:'Units Unsold', sums:[{key:'amount', label:'Listed Value'},{key:'amountMSP', label:'MSP Value'}], extra:[{label:'Unit Type-wise', title:'Unit Type', key:'unitType'},{label:'Location-wise', title:'Location', get: r => getLocation(r.project)}] },
+  availRange:          { cols:'stockUnitAvail', areaKey:'area', noCust:true, subType:true, minmax:[{key:'amount', label:'Listed'},{key:'amountMSP', label:'MSP'}], units:'Units Unsold', sums:[{key:'amount', label:'Listed Value'},{key:'amountMSP', label:'MSP Value'}], extra:[{label:'Unit Type-wise', title:'Unit Type', key:'unitType'}] },
+  hold:                { cols:'stockUnitAvail', areaKey:'area', noCust:true, subType:true, minmax:[{key:'amount', label:'Listed'},{key:'amountMSP', label:'MSP'}], units:'Units on Hold', sums:[{key:'amount', label:'Listed Value'},{key:'amountMSP', label:'MSP Value'}], extra:[{label:'Unit Type-wise', title:'Unit Type', key:'unitType'},{label:'Location-wise', title:'Location', get: r => getLocation(r.project)}] },
 };
 function tileViewsConfig(key, rows){
   const sp = TILE_VIEW_SPECS[key]; if(!sp) return null;
   let views = buildTileViews(rows, { ...sp, cols: KPI_DRILL_COLUMNS[sp.cols] });
   // "Unsold Price Range" tile opens on the Sub Project-wise tab (that is the whole point of it)
-  if(key === 'availRange'){ const i = views.findIndex(v => v.label === 'Sub Project-wise'); if(i > 0) views = [views[i]].concat(views.filter((v,j) => j !== i)); }
+  if(key === 'availRange'){ const u = views.find(v => v.label === 'Unit-wise'); if(u) u.rows = u.rows.slice().sort((a,b) => String(a.project).localeCompare(b.project) || subProjectOf(a).localeCompare(subProjectOf(b)) || (+a.amount||0) - (+b.amount||0)); }
+  if(key === 'availRange'){ const i = views.findIndex(v => v.label === 'Sub Project-wise'); if(i > 0) views = [views[i]].concat(views.filter((v,j) => j !== i)); 
+    const t = views.findIndex(v => v.label === 'Sub Project + Unit Type'); if(t > 1){ const tv = views.splice(t,1)[0]; views.splice(1,0,tv); } }
   return { columns: views[0].columns, rows: views[0].rows, views };
 }
 // Project-level tiles (Active / Completed Projects, Total Units...): the project table plus a Sub Project-wise tab,
