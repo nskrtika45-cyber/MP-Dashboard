@@ -4,6 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MP Developers | Sales &amp; CRM Dashboard</title>
+<script>
+/* Theme bootstrap — runs before first paint so there is no light/dark flash. Default is the light purple theme. */
+(function(){
+  var t = 'light';
+  try { t = localStorage.getItem('mp-theme') || 'light'; } catch(e){}
+  document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+  // automated browsers (test runs) get no animations so numbers/clicks are instantly stable
+  if(navigator.webdriver) document.documentElement.classList.add('no-motion');
+  window.chartGridColor = function(){ return document.documentElement.getAttribute('data-theme') === 'dark' ? 'rgba(255,255,255,.08)' : '#EEE9FB'; };
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -389,6 +400,210 @@
     .chart-card,.kpi,.table-card{break-inside:avoid;}
     .page{display:block !important;margin-bottom:40px;}
   }
+  /* =====================================================================================================
+     VIBRANT THEME LAYER — purple & white (light) + dark glass mode. Pure look-and-feel: no data, filter or
+     calculation code reads anything in here. Toggle: round button bottom-right (remembered per browser).
+     ===================================================================================================== */
+  :root{
+    --navy:#5B21D6; --navy-light:#8B5CF6; --navy-pale:#F2EDFF;
+    --gold:#FF7A2F; --gold-light:#FFB07A; --teal:#A855F7; --brick:#E8336D;
+    --bg:#F6F3FF; --card:#FFFFFF; --ink:#1E1442; --muted:#6F67A3; --border:#E7E0FB;
+    --glow:rgba(91,33,214,.16); --shadow:0 10px 30px rgba(91,33,214,.09);
+    --grad-a:linear-gradient(120deg,#4C1D95 0%,#6D28D9 38%,#9333EA 72%,#C026D3 100%);
+    --ease:cubic-bezier(.2,.8,.2,1);
+  }
+  html[data-theme="dark"]{
+    --navy:#B79CFF; --navy-light:#8B5CF6; --navy-pale:rgba(139,92,246,.16);
+    --gold:#FF8A3D; --gold-light:#FFB27A; --teal:#C084FC; --brick:#FB6F92;
+    --bg:#0C0919; --card:#16112B; --ink:#F1EEFF; --muted:#A39BD0; --border:rgba(255,255,255,.09);
+    --glow:rgba(168,85,247,.28); --shadow:0 12px 34px rgba(0,0,0,.45);
+    --grad-a:linear-gradient(120deg,#1B1038 0%,#33176B 40%,#5B21B6 75%,#A21CAF 100%);
+    color-scheme:dark;
+  }
+  html{scroll-behavior:smooth;}
+  html.theme-anim *,html.theme-anim *::before,html.theme-anim *::after{transition:background-color .45s ease,color .45s ease,border-color .45s ease,box-shadow .45s ease !important;}
+  body{
+    background:
+      radial-gradient(900px 520px at 8% -8%,rgba(168,85,247,.20),transparent 60%),
+      radial-gradient(800px 480px at 98% 4%,rgba(255,122,47,.13),transparent 60%),
+      radial-gradient(900px 600px at 50% 105%,rgba(91,33,214,.12),transparent 60%),
+      var(--bg);
+    background-attachment:fixed;
+  }
+  html[data-theme="dark"] body{
+    background:
+      radial-gradient(900px 560px at 6% -10%,rgba(124,58,237,.34),transparent 60%),
+      radial-gradient(800px 520px at 100% 0%,rgba(255,122,47,.16),transparent 60%),
+      radial-gradient(900px 600px at 50% 110%,rgba(168,85,247,.20),transparent 60%),
+      var(--bg);
+    background-attachment:fixed;
+  }
+  ::selection{background:rgba(139,92,246,.35);}
+  *{scrollbar-width:thin;scrollbar-color:rgba(139,92,246,.45) transparent;}
+  ::-webkit-scrollbar{width:10px;height:10px;} ::-webkit-scrollbar-thumb{background:rgba(139,92,246,.4);border-radius:10px;border:2px solid transparent;background-clip:content-box;}
+  ::-webkit-scrollbar-thumb:hover{background:rgba(139,92,246,.7);background-clip:content-box;border:2px solid transparent;}
+
+  /* ---- header: slow-moving purple aurora ---- */
+  header.top{
+    background:var(--grad-a);background-size:260% 260%;animation:auroraShift 18s ease-in-out infinite;
+    padding:36px 40px 28px;border-bottom-left-radius:28px;border-bottom-right-radius:28px;
+    box-shadow:0 18px 50px rgba(91,33,214,.28);margin-bottom:6px;
+  }
+  header.top::before{content:"";position:absolute;width:420px;height:420px;right:-90px;top:-210px;border-radius:50%;
+    background:radial-gradient(circle,rgba(255,138,61,.55),transparent 65%);filter:blur(10px);animation:floatOrb 9s ease-in-out infinite;pointer-events:none;}
+  header.top::after{background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0 1px,transparent 1px 64px);}
+  header.top h1{letter-spacing:.2px;text-shadow:0 2px 18px rgba(0,0,0,.22);}
+  .eyebrow{color:#FFD2B0;}
+  .logo-badge{border-radius:16px;box-shadow:0 8px 22px rgba(0,0,0,.25);transition:transform .5s var(--ease);}
+  .logo-badge:hover{transform:rotate(-6deg) scale(1.07);}
+  .tick-rule i,.tick-rule .line{background:#FFB07A;}
+  @keyframes auroraShift{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+  @keyframes floatOrb{0%,100%{transform:translate(0,0)}50%{transform:translate(-40px,26px)}}
+
+  /* ---- hero banner ---- */
+  .hero-split{border:none;border-radius:24px;box-shadow:0 22px 50px var(--glow);background:transparent;gap:0;overflow:hidden;}
+  .hero-half{padding:28px 30px;transition:transform .45s var(--ease),filter .35s;overflow:hidden;}
+  .hero-half::before{content:"";position:absolute;inset:-40% -20% auto auto;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.28),transparent 65%);transition:transform .8s var(--ease);}
+  .hero-half:hover::before{transform:translate(-30px,20px) scale(1.15);}
+  .hero-half.avail{background:linear-gradient(135deg,#FF9A3D 0%,#F0457E 100%);}
+  .hero-half.msp{background:linear-gradient(135deg,#7C3AED 0%,#4F46E5 100%);}
+  .hero-half.sold{background:linear-gradient(135deg,#A855F7 0%,#6D28D9 100%);}
+  .hero-half .big{font-size:40px;text-shadow:0 4px 20px rgba(0,0,0,.18);}
+  .hero-half[data-drill]:hover{filter:brightness(1.07) saturate(1.1);transform:translateY(-3px);}
+  .hero-bar{height:7px;border-radius:99px;background:rgba(255,255,255,.28);overflow:hidden;}
+  .hero-bar .fill{border-radius:99px;background:linear-gradient(90deg,#fff,rgba(255,255,255,.75));transform-origin:left;animation:growBar 1.1s var(--ease) both .15s;}
+  @keyframes growBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+  /* ---- glass cards ---- */
+  .kpi,.chart-card,.table-card,.filter-bar,.upload-card,.loaded-bar,.last-updated-badge,.sold-toggle{
+    border-radius:18px;border:1px solid var(--border);box-shadow:var(--shadow);
+  }
+  .kpi,.chart-card,.table-card,.filter-bar,.loaded-bar,.upload-card{background:linear-gradient(160deg,var(--card) 0%,color-mix(in srgb,var(--card) 92%,var(--navy-light)) 100%);}
+  html[data-theme="dark"] .kpi,html[data-theme="dark"] .chart-card,html[data-theme="dark"] .table-card,html[data-theme="dark"] .filter-bar,html[data-theme="dark"] .loaded-bar,html[data-theme="dark"] .upload-card{
+    background:linear-gradient(160deg,rgba(32,24,64,.82) 0%,rgba(18,13,38,.88) 100%);border-color:rgba(255,255,255,.09);
+  }
+  .kpi{padding:18px 18px 16px;transition:transform .38s var(--ease),box-shadow .38s var(--ease),border-color .3s;animation:riseIn .65s var(--ease) both;}
+  .kpi::before{width:4px;background:linear-gradient(180deg,var(--gold),var(--navy-light));border-radius:0 4px 4px 0;transition:width .3s var(--ease);}
+  .kpi:hover::before{width:7px;}
+  .kpi .val{font-size:25px;background:linear-gradient(120deg,var(--navy),var(--navy-light) 70%,var(--gold));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:var(--navy);}
+  .kpi .lbl{letter-spacing:.07em;}
+  .kpi[data-drill]{transition:transform .38s var(--ease),box-shadow .38s var(--ease),border-color .3s;}
+  .kpi[data-drill]:hover{transform:translateY(-6px) scale(1.012);box-shadow:0 22px 44px var(--glow);border-color:var(--navy-light);}
+  .kpi[data-drill]:hover::after{background:var(--navy-pale);padding:3px 9px;border-radius:99px;color:var(--navy);right:10px;bottom:9px;}
+  .kpi[data-drill]:active{transform:translateY(-2px) scale(.99);}
+  .chart-card{transition:transform .38s var(--ease),box-shadow .38s var(--ease);animation:riseIn .7s var(--ease) both;}
+  .chart-card:hover{box-shadow:0 22px 44px var(--glow);border-color:var(--navy-light);}   /* no movement: bars must stay under the cursor */
+  .chart-card h3{color:var(--navy);font-weight:700;}
+  @keyframes riseIn{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+  .kpi:nth-child(2){animation-delay:.04s}.kpi:nth-child(3){animation-delay:.08s}.kpi:nth-child(4){animation-delay:.12s}.kpi:nth-child(5){animation-delay:.16s}
+  .kpi:nth-child(6){animation-delay:.2s}.kpi:nth-child(7){animation-delay:.24s}.kpi:nth-child(8){animation-delay:.28s}.kpi:nth-child(n+9){animation-delay:.32s}
+
+  /* ---- headings / sections ---- */
+  .section-title h2{color:var(--navy);}
+  .section-title.group h2{background:linear-gradient(90deg,var(--gold),#F0457E);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;}
+  .section-title.group .line{background:linear-gradient(90deg,var(--gold),transparent);opacity:.55;height:2px;border-radius:2px;}
+  .kpi-group-label{color:var(--navy-light);}
+
+  /* ---- filters & inputs ---- */
+  .filter-bar{padding:18px 20px;}
+  .filter-field select,.filter-field input[type=date],.multiselect-btn,.table-toolbar input[type=text],.add-row input,.add-row select{
+    background:var(--card);color:var(--ink);border:1px solid var(--border);border-radius:12px;padding:10px 12px;
+    transition:border-color .25s,box-shadow .25s,transform .25s var(--ease);
+  }
+  .filter-field select:hover,.multiselect-btn:hover,.filter-field input[type=date]:hover{border-color:var(--navy-light);transform:translateY(-1px);}
+  .filter-field select:focus,.filter-field input[type=date]:focus,.multiselect-btn:focus,.table-toolbar input[type=text]:focus{
+    outline:none;border-color:var(--navy-light);box-shadow:0 0 0 4px rgba(139,92,246,.22);}
+  .multiselect-panel{background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:0 24px 50px rgba(30,10,80,.28);animation:popIn .22s var(--ease) both;}
+  @keyframes popIn{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+  .ms-option{border-radius:9px;transition:background .15s,transform .15s;}
+  .ms-option:hover{transform:translateX(3px);}
+  .filter-chip{background:linear-gradient(120deg,var(--navy-pale),transparent);border-radius:99px;}
+  html[data-theme="dark"] .filter-field input[type=date]{color-scheme:dark;}
+
+  /* ---- buttons ---- */
+  .btn{border-radius:12px;transition:transform .25s var(--ease),box-shadow .25s,background .25s,border-color .25s;}
+  .btn:hover{transform:translateY(-2px);}
+  .btn:active{transform:translateY(0) scale(.97);}
+  .btn-primary,.save-btn{background:linear-gradient(120deg,#6D28D9,#9333EA 60%,#C026D3);color:#fff;box-shadow:0 8px 22px rgba(109,40,217,.35);border:none;}
+  .btn-primary:not(:disabled):hover{background:linear-gradient(120deg,#7C3AED,#A855F7 60%,#D946EF);box-shadow:0 14px 30px rgba(109,40,217,.45);}
+  .btn-ghost{background:var(--card);color:var(--ink);border-color:var(--border);}
+  .btn-ghost:hover{border-color:var(--navy-light);color:var(--navy);box-shadow:0 8px 20px var(--glow);}
+  .toggle-tabs{background:var(--card);border-radius:12px;padding:4px;}
+  .toggle-tab{border-radius:9px;transition:background .3s var(--ease),color .3s,transform .25s var(--ease),box-shadow .3s;}
+  .toggle-tab:hover{transform:translateY(-1px);}
+  .toggle-tab.active{background:linear-gradient(120deg,#FF8A3D,#F0457E);box-shadow:0 8px 18px rgba(240,69,126,.35);}
+  .sold-toggle{background:var(--navy-pale);}
+
+  /* ---- section nav tabs ---- */
+  .tabs{background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);border-bottom:1px solid var(--border);}
+  .tab-btn{border-radius:12px 12px 0 0;transition:color .25s,background .25s,border-color .25s;}
+  .tab-btn:hover{background:var(--navy-pale);}
+  .tab-btn.active{border-bottom-width:3px;background:linear-gradient(180deg,transparent,var(--navy-pale));}
+
+  /* ---- tables ---- */
+  thead th{background:var(--navy-pale);color:var(--navy);}
+  tbody tr:nth-child(even){background:color-mix(in srgb,var(--navy-light) 5%,transparent);}
+  tbody tr{transition:background .2s;}
+  td.proj{background:var(--card);}
+  tbody tr:nth-child(even) td.proj{background:color-mix(in srgb,var(--card) 95%,var(--navy-light));}
+  html[data-theme="dark"] tbody tr:nth-child(even) td.proj{background:#1b1536;}
+  html[data-theme="dark"] td.proj{background:#16112b;}
+  .muted-cell{color:var(--muted);opacity:.6;}
+  tfoot td{background:var(--navy-pale);}
+
+  /* ---- pop-up modal ---- */
+  .modal-overlay{background:rgba(20,8,50,.55);backdrop-filter:blur(8px) saturate(1.2);-webkit-backdrop-filter:blur(8px) saturate(1.2);}
+  .modal-overlay[style*="flex"]{animation:fadeIn .25s ease both;}
+  .modal-overlay[style*="flex"] .modal-box{animation:modalIn .42s var(--ease) both;}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  @keyframes modalIn{from{opacity:0;transform:translateY(26px) scale(.96)}to{opacity:1;transform:none}}
+  .modal-box{border-radius:24px;border:1px solid var(--border);box-shadow:0 40px 90px rgba(30,10,80,.45);background:var(--card);}
+  .modal-header{background:linear-gradient(120deg,var(--navy-pale),transparent);}
+  .modal-header h3{color:var(--navy);}
+  .modal-views button{background:var(--card);color:var(--ink);border-color:var(--border);transition:transform .25s var(--ease),background .25s,color .25s,box-shadow .25s,border-color .25s;}
+  .modal-views button:hover{transform:translateY(-2px);border-color:var(--navy-light);color:var(--navy);}
+  .modal-views button.active{background:linear-gradient(120deg,#6D28D9,#C026D3);border-color:transparent;color:#fff;box-shadow:0 8px 20px rgba(147,51,234,.4);}
+  .modal-close{transition:transform .3s var(--ease),background .2s;}
+  .modal-close:hover{transform:rotate(90deg);}
+  .modal-table thead th{background:var(--card);color:var(--navy);border-bottom:2px solid var(--navy-light);}
+  .modal-table tbody tr{transition:background .15s;}
+  .modal-table tbody tr:hover{background:var(--navy-pale);}
+  .modal-footer{background:linear-gradient(0deg,var(--navy-pale),transparent);}
+
+  /* ---- misc surfaces ---- */
+  .last-updated-badge,.loaded-bar{background:var(--card);}
+  .drop{border-radius:16px;transition:transform .3s var(--ease),border-color .25s,background .25s,box-shadow .3s;}
+  .drop:hover{transform:translateY(-3px);box-shadow:0 14px 30px var(--glow);}
+  .dashboard-loading .spin,.filter-busy .spin{border-top-color:var(--navy-light);}
+  .role-gate{background:var(--grad-a);background-size:260% 260%;animation:auroraShift 18s ease-in-out infinite;}
+  .pos{color:#16A34A;} html[data-theme="dark"] .pos{color:#4ADE80;}
+  .neg{color:var(--brick);}
+
+  /* ---- theme toggle button ---- */
+  #themeToggle{
+    position:fixed;right:22px;bottom:22px;z-index:300;width:52px;height:52px;border-radius:50%;border:none;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;color:#fff;
+    background:linear-gradient(135deg,#7C3AED,#C026D3);box-shadow:0 12px 30px rgba(124,58,237,.5),inset 0 1px 0 rgba(255,255,255,.35);
+    transition:transform .4s var(--ease),box-shadow .3s;
+  }
+  #themeToggle:hover{transform:translateY(-3px) rotate(18deg) scale(1.06);box-shadow:0 18px 38px rgba(124,58,237,.6);}
+  #themeToggle:active{transform:scale(.92);}
+  #themeToggle svg{width:24px;height:24px;transition:transform .6s var(--ease),opacity .3s;position:absolute;}
+  #themeToggle .i-sun{opacity:0;transform:rotate(-90deg) scale(.4);}
+  html[data-theme="dark"] #themeToggle .i-sun{opacity:1;transform:none;}
+  html[data-theme="dark"] #themeToggle .i-moon{opacity:0;transform:rotate(90deg) scale(.4);}
+  html[data-theme="dark"] #themeToggle{background:linear-gradient(135deg,#FF8A3D,#F0457E);box-shadow:0 12px 30px rgba(255,122,47,.45),inset 0 1px 0 rgba(255,255,255,.35);}
+  @media print{#themeToggle{display:none !important;}}
+  @media (max-width:700px){
+    .hero-split,.hero-split.has-msp{grid-template-columns:1fr;}
+    .hero-half{padding:22px 22px;} .hero-half .big{font-size:34px;}
+    header.top{padding:28px 22px 22px;border-bottom-left-radius:22px;border-bottom-right-radius:22px;}
+    #themeToggle{width:46px;height:46px;right:14px;bottom:14px;}
+  }
+  /* respect reduced-motion, and stay still under automated tests */
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none !important;transition:none !important;scroll-behavior:auto !important;}}
+  html.no-motion *,html.no-motion *::before,html.no-motion *::after{animation:none !important;transition:none !important;}
+  html.no-motion{scroll-behavior:auto !important;}
 </style>
 </head>
 <body>
@@ -3004,7 +3219,7 @@ function renderCharts(){
     },
     options:{
       responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ ticks:{ maxRotation:55, minRotation:55, font:{size:10} }, grid:{display:false} }, y:{ stacked:true, title:{display:true,text:'sq.ft'}, grid:{color:'#EEF1F5'} } },
+      scales:{ x:{ ticks:{ maxRotation:55, minRotation:55, font:{size:10} }, grid:{display:false} }, y:{ stacked:true, title:{display:true,text:'sq.ft'}, grid:{color:chartGridColor()} } },
       plugins:{ legend:{position:'bottom', labels:{boxWidth:12,font:{size:11}}} }
     }
   });
@@ -3021,7 +3236,7 @@ function renderCharts(){
     data:{ labels: byLocation.map(l=>l.location), datasets:[{ label:'Unsold Value', data: byLocation.map(l=>l.value/1e7), backgroundColor: gold }] },
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ title:{display:true,text:'₹ Crore'}, grid:{color:'#EEF1F5'} }, y:{ grid:{display:false} } },
+      scales:{ x:{ title:{display:true,text:'₹ Crore'}, grid:{color:chartGridColor()} }, y:{ grid:{display:false} } },
       plugins:{
         legend:{display:false}, tooltip:{callbacks:{label: ctx=> '₹'+ctx.raw.toFixed(2)+' Cr'}},
         datalabels:{ color: navy, anchor:'end', align:'right', font:{weight:'600',size:11}, formatter:(v)=> '₹'+v.toFixed(2)+' Cr' }
@@ -3042,7 +3257,7 @@ function renderCharts(){
     data:{ labels: byProperty.map(p=>p.property), datasets:[{ label:'Unsold Value', data: byProperty.map(p=>p.value/1e7), backgroundColor: teal }] },
     options:{
       responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ grid:{display:false} }, y:{ title:{display:true,text:'₹ Crore'}, grid:{color:'#EEF1F5'} } },
+      scales:{ x:{ grid:{display:false} }, y:{ title:{display:true,text:'₹ Crore'}, grid:{color:chartGridColor()} } },
       plugins:{
         legend:{display:false}, tooltip:{callbacks:{label: ctx=> '₹'+ctx.raw.toFixed(2)+' Cr'}},
         datalabels:{ color: navy, anchor:'end', align:'top', font:{weight:'600',size:12}, formatter:(v)=> '₹'+v.toFixed(2)+' Cr' }
@@ -3063,7 +3278,7 @@ function renderCharts(){
     data:{ labels: byUnsoldProject.map(m=>m.project), datasets:[{ label:'Unsold Value', data: byUnsoldProject.map(m=>m.availValue/1e7), backgroundColor: gold }] },
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ title:{display:true,text:'₹ Crore'}, grid:{color:'#EEF1F5'} }, y:{ grid:{display:false} } },
+      scales:{ x:{ title:{display:true,text:'₹ Crore'}, grid:{color:chartGridColor()} }, y:{ grid:{display:false} } },
       plugins:{
         legend:{display:false}, tooltip:{callbacks:{label: ctx=> '₹'+ctx.raw.toFixed(2)+' Cr'}},
         datalabels:{ color: navy, anchor:'end', align:'right', font:{weight:'600',size:11}, formatter:(v)=> '₹'+v.toFixed(2)+' Cr' }
@@ -3171,7 +3386,7 @@ function renderSoldPage(){
     data:{ labels: bySold.map(m=>m.project), datasets:[{ label:'Sales Value', data: bySold.map(m=>m.soldValue/1e7), backgroundColor: teal }] },
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ title:{display:true,text:'₹ Crore'}, grid:{color:'#EEF1F5'} }, y:{ grid:{display:false} } },
+      scales:{ x:{ title:{display:true,text:'₹ Crore'}, grid:{color:chartGridColor()} }, y:{ grid:{display:false} } },
       plugins:{
         legend:{display:false}, tooltip:{callbacks:{label: ctx=> '₹'+ctx.raw.toFixed(2)+' Cr'}},
         datalabels:{ color: navy, anchor:'end', align:'right', font:{weight:'600',size:11}, formatter:(v)=> '₹'+v.toFixed(2)+' Cr' }
@@ -3191,7 +3406,7 @@ function renderSoldPage(){
     data:{ labels: fyData.map(f=>f.label), datasets:[{ label:'Sales Value', data: fyData.map(f=>f.value/1e7), backgroundColor: teal, borderRadius:4 }] },
     options:{
       responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ grid:{display:false} }, y:{ title:{display:true,text:'₹ Crore'}, grid:{color:'#EEF1F5'} } },
+      scales:{ x:{ grid:{display:false} }, y:{ title:{display:true,text:'₹ Crore'}, grid:{color:chartGridColor()} } },
       plugins:{
         legend:{display:false}, tooltip:{callbacks:{label: ctx=> '₹'+ctx.raw.toFixed(2)+' Cr'}},
         datalabels:{ color: navy, anchor:'end', align:'top', font:{weight:'600',size:11}, formatter:(v)=> '₹'+v.toFixed(1)+' Cr' }
@@ -3235,7 +3450,7 @@ function renderAvailablePage(){
     data:{ labels: byAvail.map(m=>m.project), datasets:[{ label:'Unsold Value', data: byAvail.map(m=>m.availValue/1e7), backgroundColor: gold }] },
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ title:{display:true,text:'₹ Crore'}, grid:{color:'#EEF1F5'} }, y:{ grid:{display:false} } },
+      scales:{ x:{ title:{display:true,text:'₹ Crore'}, grid:{color:chartGridColor()} }, y:{ grid:{display:false} } },
       plugins:{
         legend:{display:false}, tooltip:{callbacks:{label: ctx=> '₹'+ctx.raw.toFixed(2)+' Cr'}},
         datalabels:{ color: navy, anchor:'end', align:'right', font:{weight:'600',size:11}, formatter:(v)=> '₹'+v.toFixed(2)+' Cr' }
@@ -3255,7 +3470,7 @@ function renderAvailablePage(){
     data:{ labels: byAvailArea.map(m=>m.project), datasets:[{ label:'Unsold Area', data: byAvailArea.map(m=>m.availArea), backgroundColor: gold }] },
     options:{
       responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ ticks:{ maxRotation:55, minRotation:55, font:{size:10} }, grid:{display:false} }, y:{ title:{display:true,text:'sq.ft'}, grid:{color:'#EEF1F5'} } },
+      scales:{ x:{ ticks:{ maxRotation:55, minRotation:55, font:{size:10} }, grid:{display:false} }, y:{ title:{display:true,text:'sq.ft'}, grid:{color:chartGridColor()} } },
       plugins:{ legend:{display:false}, tooltip:{callbacks:{label: ctx=> ctx.raw.toLocaleString('en-IN')+' sq.ft'}} }
     }
   });
@@ -3384,7 +3599,7 @@ function renderAgreementPage(){
     },
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ title:{display:true,text:'Units'}, grid:{color:'#EEF1F5'} }, y:{ grid:{display:false}, ticks:{font:{size:10.5}} } },
+      scales:{ x:{ title:{display:true,text:'Units'}, grid:{color:chartGridColor()} }, y:{ grid:{display:false}, ticks:{font:{size:10.5}} } },
       plugins:{
         legend:{display:false},
         datalabels:{ color: navy, anchor:'end', align:'right', font:{weight:'600',size:10.5}, formatter:(v)=> v.toLocaleString('en-IN') }
@@ -3408,7 +3623,7 @@ function renderAgreementPage(){
     data:{ labels: byPending.map(p=>p.project), datasets:[{ label:'Pending Registration', data: byPending.map(p=>p.pendingRegn), backgroundColor: brick }] },
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ title:{display:true,text:'Units with Regn Date blank'}, grid:{color:'#EEF1F5'} }, y:{ grid:{display:false} } },
+      scales:{ x:{ title:{display:true,text:'Units with Regn Date blank'}, grid:{color:chartGridColor()} }, y:{ grid:{display:false} } },
       plugins:{
         legend:{display:false},
         datalabels:{ color: navy, anchor:'end', align:'right', font:{weight:'600',size:11}, formatter:(v)=> v.toLocaleString('en-IN') }
@@ -3563,7 +3778,7 @@ function renderCollectionPage(){
     data:{ labels: byCollection.map(p=>p.project), datasets:[{ label:'Collected', data: byCollection.map(p=>p.total/1e7), backgroundColor: teal }] },
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ title:{display:true,text:'₹ Crore'}, grid:{color:'#EEF1F5'} }, y:{ grid:{display:false} } },
+      scales:{ x:{ title:{display:true,text:'₹ Crore'}, grid:{color:chartGridColor()} }, y:{ grid:{display:false} } },
       plugins:{
         legend:{display:false}, tooltip:{callbacks:{label: ctx=> '₹'+ctx.raw.toFixed(2)+' Cr'}},
         datalabels:{ color: navy, anchor:'end', align:'right', font:{weight:'600',size:11}, formatter:(v)=> '₹'+v.toFixed(2)+' Cr' }
@@ -3583,7 +3798,7 @@ function renderCollectionPage(){
     data:{ labels: collectionFYData.map(f=>f.label), datasets:[{ label:'Collected', data: collectionFYData.map(f=>f.value/1e7), backgroundColor: teal, borderRadius:4 }] },
     options:{
       responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ grid:{display:false} }, y:{ title:{display:true,text:'₹ Crore'}, grid:{color:'#EEF1F5'} } },
+      scales:{ x:{ grid:{display:false} }, y:{ title:{display:true,text:'₹ Crore'}, grid:{color:chartGridColor()} } },
       plugins:{
         legend:{display:false}, tooltip:{callbacks:{label: ctx=> '₹'+ctx.raw.toFixed(2)+' Cr'}},
         datalabels:{ color: navy, anchor:'end', align:'top', font:{weight:'600',size:11}, formatter:(v)=> '₹'+v.toFixed(1)+' Cr' }
@@ -3608,7 +3823,7 @@ function renderCollectionPage(){
     data:{ labels: byOutstanding.map(p=>p.project), datasets:[{ label:'Outstanding', data: byOutstanding.map(p=>p.outstanding/1e7), backgroundColor: brick }] },
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ title:{display:true,text:'₹ Crore outstanding'}, grid:{color:'#EEF1F5'} }, y:{ grid:{display:false} } },
+      scales:{ x:{ title:{display:true,text:'₹ Crore outstanding'}, grid:{color:chartGridColor()} }, y:{ grid:{display:false} } },
       plugins:{
         legend:{display:false}, tooltip:{callbacks:{label: ctx=> '₹'+ctx.raw.toFixed(2)+' Cr'}},
         datalabels:{ color: navy, anchor:'end', align:'right', font:{weight:'600',size:11}, formatter:(v)=> '₹'+v.toFixed(2)+' Cr' }
@@ -3644,7 +3859,7 @@ function renderCollectionPage(){
     },
     options:{
       responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ ticks:{ maxRotation:55, minRotation:55, font:{size:10} }, grid:{display:false} }, y:{ stacked:true, title:{display:true,text:'₹ Crore'}, grid:{color:'#EEF1F5'} } },
+      scales:{ x:{ ticks:{ maxRotation:55, minRotation:55, font:{size:10} }, grid:{display:false} }, y:{ stacked:true, title:{display:true,text:'₹ Crore'}, grid:{color:chartGridColor()} } },
       plugins:{ legend:{position:'bottom', labels:{boxWidth:12,font:{size:11}}}, tooltip:{callbacks:{label: ctx=> ctx.dataset.label+': ₹'+ctx.raw.toFixed(2)+' Cr'}} }
     }
   });
@@ -3723,7 +3938,7 @@ function renderBookingPage(){
     data:{ labels: byProject.map(p=>p.project), datasets:[{ label:'Booking Value', data: byProject.map(p=>p.value/1e7), backgroundColor: teal }] },
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ title:{display:true,text:'₹ Crore'}, grid:{color:'#EEF1F5'} }, y:{ grid:{display:false} } },
+      scales:{ x:{ title:{display:true,text:'₹ Crore'}, grid:{color:chartGridColor()} }, y:{ grid:{display:false} } },
       plugins:{
         legend:{display:false}, tooltip:{callbacks:{label: ctx=> '₹'+ctx.raw.toFixed(2)+' Cr'}},
         datalabels:{ color: navy, anchor:'end', align:'right', font:{weight:'600',size:11}, formatter:(v)=> '₹'+v.toFixed(2)+' Cr' }
@@ -3743,7 +3958,7 @@ function renderBookingPage(){
     data:{ labels: bookingFYData.map(f=>f.label), datasets:[{ label:'Booking Value', data: bookingFYData.map(f=>f.value/1e7), backgroundColor: gold, borderRadius:4 }] },
     options:{
       responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ grid:{display:false} }, y:{ title:{display:true,text:'₹ Crore'}, grid:{color:'#EEF1F5'} } },
+      scales:{ x:{ grid:{display:false} }, y:{ title:{display:true,text:'₹ Crore'}, grid:{color:chartGridColor()} } },
       plugins:{
         legend:{display:false}, tooltip:{callbacks:{label: ctx=> '₹'+ctx.raw.toFixed(2)+' Cr'}},
         datalabels:{ color: navy, anchor:'end', align:'top', font:{weight:'600',size:11}, formatter:(v)=> '₹'+v.toFixed(1)+' Cr' }
@@ -3769,7 +3984,7 @@ function renderBookingPage(){
     data:{ labels: byUnitType.map(u=>u.unitType), datasets:[{ label:'Booking Value', data: byUnitType.map(u=>u.value/1e7), backgroundColor: gold }] },
     options:{
       responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ grid:{display:false} }, y:{ title:{display:true,text:'₹ Crore'}, grid:{color:'#EEF1F5'} } },
+      scales:{ x:{ grid:{display:false} }, y:{ title:{display:true,text:'₹ Crore'}, grid:{color:chartGridColor()} } },
       plugins:{
         legend:{display:false}, tooltip:{callbacks:{label: ctx=> '₹'+ctx.raw.toFixed(2)+' Cr'}},
         datalabels:{ color: navy, anchor:'end', align:'top', font:{weight:'600',size:11}, formatter:(v)=> '₹'+v.toFixed(1)+' Cr' }
@@ -3792,7 +4007,7 @@ function renderBookingPage(){
     data:{ labels: byProjectArea.map(p=>p.project), datasets:[{ label:'Area Booked', data: byProjectArea.map(p=>p.area), backgroundColor: teal }] },
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false,
-      scales:{ x:{ title:{display:true,text:'sq.ft'}, grid:{color:'#EEF1F5'} }, y:{ grid:{display:false} } },
+      scales:{ x:{ title:{display:true,text:'sq.ft'}, grid:{color:chartGridColor()} }, y:{ grid:{display:false} } },
       plugins:{
         legend:{display:false}, tooltip:{callbacks:{label: ctx=> ctx.raw.toLocaleString('en-IN')+' sq.ft'}},
         datalabels:{ color: navy, anchor:'end', align:'right', font:{weight:'600',size:11}, formatter:(v)=> v.toLocaleString('en-IN') }
@@ -4966,5 +5181,80 @@ Chart.defaults.plugins.tooltip.callbacks.footer = function(items){
 };
 </script>
 </div>
+<button id="themeToggle" type="button" aria-label="Switch between light and dark mode" title="Switch light / dark mode">
+  <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+  <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.2v2.3M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.3M19.2 12h2.3M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
+</button>
+<script>
+/* ============ LOOK & FEEL: theme toggle, smooth number count-up, chart colours ============ */
+(function(){
+  var root = document.documentElement;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var still = root.classList.contains('no-motion') || reduce;
+  function isDark(){ return root.getAttribute('data-theme') === 'dark'; }
+  function css(v){ return getComputedStyle(root).getPropertyValue(v).trim(); }
+  // Chart.js defaults follow the theme (axis text + grid)
+  function syncChartTheme(){
+    if(typeof Chart === 'undefined') return;
+    Chart.defaults.color = css('--muted') || '#6F67A3';
+    Chart.defaults.borderColor = isDark() ? 'rgba(255,255,255,.08)' : '#EEE9FB';
+  }
+  window.chartGridColor = function(){ return isDark() ? 'rgba(255,255,255,.08)' : '#EEE9FB'; };
+  syncChartTheme();
+  // charts get a short entrance animation on the first load only — redraws after a filter change stay instant
+  if(typeof Chart !== 'undefined' && !still){
+    Chart.defaults.animation = { duration:900, easing:'easeOutQuart' };
+    setTimeout(function(){ Chart.defaults.animation = false; }, 5000);
+  }
+  var btn = document.getElementById('themeToggle');
+  if(btn) btn.addEventListener('click', function(){
+    var next = isDark() ? 'light' : 'dark';
+    if(!still){ root.classList.add('theme-anim'); setTimeout(function(){ root.classList.remove('theme-anim'); }, 600); }
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('mp-theme', next); } catch(e){}
+    syncChartTheme();
+    // redraw the charts so their bars / grid pick up the new palette
+    try { if(typeof applyFiltersAndRender === 'function' && document.getElementById('dashboard') && document.getElementById('dashboard').style.display !== 'none') applyFiltersAndRender(); } catch(e){}
+  });
+  // ---- count-up: numbers glide from their previous value to the new one whenever a tile re-renders ----
+  if(still) return;
+  var last = {}; // label -> number last shown
+  var numRe = /-?\d[\d,]*\.?\d*/g;
+  function animate(el, key){
+    var txt = el.textContent, m = txt.match(numRe);
+    if(!m || m.length !== 1) { return; }
+    var raw = m[0], to = parseFloat(raw.replace(/,/g,'')); if(!isFinite(to)) return;
+    var dec = (raw.split('.')[1] || '').length;
+    var from = (key in last) ? last[key] : 0; last[key] = to;
+    if(from === to) return;
+    var lakh = /,\d{2},\d{3}/.test(raw) || /^\d{1,2},\d{2},\d{3}/.test(raw); // keep Indian digit grouping
+    var pre = txt.slice(0, txt.indexOf(raw)), post = txt.slice(txt.indexOf(raw) + raw.length);
+    var t0 = performance.now(), dur = 850;
+    el.setAttribute('data-final', txt);
+    (function step(now){
+      var p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3), v = from + (to - from) * e;
+      el.textContent = pre + v.toLocaleString('en-IN', { minimumFractionDigits:dec, maximumFractionDigits:dec }) + post;
+      if(p < 1) requestAnimationFrame(step); else { el.textContent = txt; el.removeAttribute('data-final'); }
+    })(t0);
+  }
+  function scan(host){
+    host.querySelectorAll('.kpi, .hero-half').forEach(function(tile){
+      var lbl = tile.querySelector('.lbl'), val = tile.querySelector('.val, .big');
+      if(lbl && val && !val.hasAttribute('data-anim')){ val.setAttribute('data-anim','1'); try { animate(val, lbl.textContent.trim()); } catch(e){ if(window.console) console.warn('count-up skipped', e && e.message); } }
+    });
+  }
+  ['kpiGridMaster','heroSplit'].forEach(function(id){
+    var host = document.getElementById(id); if(!host) return;
+    var pending = false;
+    new MutationObserver(function(muts){
+      // ignore the observer's own number updates (they happen inside .val / .big); react only to a tile re-render
+      var render = muts.some(function(m){ var t = m.target.nodeType === 1 ? m.target : m.target.parentNode; return !(t && t.closest && t.closest('.val, .big')); });
+      if(!render || pending) return; pending = true;
+      try { scan(host); } finally { pending = false; }   // runs before the browser paints, so the final value never flashes first
+    }).observe(host, { childList:true, subtree:true });
+    scan(host);
+  });
+})();
+</script>
 </body>
 </html>
