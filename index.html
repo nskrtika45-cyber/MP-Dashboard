@@ -643,8 +643,131 @@
   /* ---- Logo watermark, centred over the dashboard ---- */
   .watermark{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:50;}
   .watermark img{width:min(46vw,460px);height:auto;opacity:.07;mix-blend-mode:multiply;user-select:none;}
-  html[data-theme="dark"] .watermark img{opacity:.07;filter:grayscale(1) invert(1);mix-blend-mode:screen;}
+  html[data-theme="dark"] .watermark img{opacity:.07;filter:grayscale(1) invert(1) contrast(1.5);mix-blend-mode:screen;}
   @media print{.watermark{display:none;}}
+
+  /* =====================================================================================
+     GLASS 2026 — frosted-glass look from the "Glassy Dashboard v43" reference video.
+     Dark = smoky warm glass (as in the video). Light = frosted white glass over a soft pearl backdrop.
+     Everything below only restyles; data, pop-ups and charts behave exactly as before.
+     ===================================================================================== */
+  :root{
+    --bg:#EFE9E3; --card:rgba(255,255,255,.58); --card-2:rgba(255,255,255,.55); --border:rgba(255,255,255,.8);
+    --ink:#1D1713; --muted:#6E645C; --navy-pale:rgba(255,255,255,.62);
+    --solid:#FFFFFF; --solid-2:#F5F0EB; --edge:rgba(40,28,20,.08);
+    --shadow:0 10px 34px rgba(60,38,20,.10), inset 0 1px 0 rgba(255,255,255,.9);
+    --shadow-hover:0 18px 48px rgba(60,38,20,.18), inset 0 1px 0 rgba(255,255,255,.95);
+    --glass:rgba(255,255,255,.55);
+    --ch-card:#FFFFFF; --ch-grid:rgba(60,40,25,.09); --ch-label:#2A211B; --ch-tick:#6E645C; --ch-muted:#D9D0C8;
+    --blur:blur(22px) saturate(160%);
+  }
+  html[data-theme="dark"]{
+    --bg:#171210; --card:rgba(255,255,255,.075); --card-2:rgba(255,255,255,.07); --border:rgba(255,255,255,.13);
+    --ink:#F6F1EC; --muted:rgba(246,241,236,.62); --navy-pale:rgba(255,255,255,.09);
+    --solid:#251E1A; --solid-2:#2D2521; --edge:rgba(255,255,255,.10);
+    --shadow:0 18px 50px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.12);
+    --shadow-hover:0 26px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.18);
+    --glass:rgba(255,255,255,.08);
+    --ch-card:#2B2420; --ch-grid:rgba(255,255,255,.09); --ch-label:#F1EAE3; --ch-tick:rgba(246,241,236,.80); --ch-muted:#4A3F38;
+  }
+  body{background:var(--bg);}
+  body::before,body::after{display:none !important;}
+  /* backdrop: warm blurred glow blobs that drift slowly (the "room" behind the glass in the video) */
+  .glass-bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;
+    background:linear-gradient(160deg,#F7F1EA,#EBE1D8 55%,#F3E9E1);transition:background .5s var(--ease);}
+  .glass-bg i{position:absolute;border-radius:50%;filter:blur(90px);opacity:.55;animation:gdrift 26s ease-in-out infinite alternate;transition:background .5s var(--ease), opacity .5s;}
+  .glass-bg i:nth-child(1){width:46vw;height:46vw;left:-12vw;top:-14vw;background:#FFB27A;}
+  .glass-bg i:nth-child(2){width:40vw;height:40vw;right:-10vw;top:22vh;background:#D9A5B4;animation-duration:32s;animation-delay:-8s;}
+  .glass-bg i:nth-child(3){width:42vw;height:42vw;left:26vw;bottom:-18vw;background:#A9CDBE;animation-duration:30s;animation-delay:-14s;}
+  html[data-theme="dark"] .glass-bg{background:linear-gradient(160deg,#261D18,#151110 58%,#1E1611);}
+  html[data-theme="dark"] .glass-bg i{opacity:.42;}
+  html[data-theme="dark"] .glass-bg i:nth-child(1){background:#B8581F;}
+  html[data-theme="dark"] .glass-bg i:nth-child(2){background:#7A3446;}
+  html[data-theme="dark"] .glass-bg i:nth-child(3){background:#3B6A5A;}
+  @keyframes gdrift{from{transform:translate3d(0,0,0) scale(1);}to{transform:translate3d(5vw,4vh,0) scale(1.12);}}
+
+  /* glass surfaces */
+  .header-row,.upload-card,.loaded-bar,.filter-bar,.chart-card,.kpi,.last-updated-badge,.dashboard-loading,.table-card,.tabs,.sold-toggle,.glass-rail{
+    background:var(--card);border:1px solid var(--border);box-shadow:var(--shadow);
+    -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);}
+  .header-row{border-radius:26px;padding:14px 20px;}
+  .upload-card,.loaded-bar,.filter-bar,.chart-card,.table-card{border-radius:26px;}
+  .kpi{border-radius:22px;}
+  .kpi::before{height:2px;opacity:.7;}
+  .kpi[data-drill]:hover{transform:translateY(-5px);box-shadow:var(--shadow-hover);border-color:var(--accent);}
+  .chart-card:hover{transform:none;}
+  .drop,.multiselect-btn,.date-pair input,.filter-field select,.filter-field input[type=date],.btn-ghost,.table-toolbar input[type=text]{background:var(--card-2);border-color:var(--border);}
+  .theme-toggle{background:var(--card-2);border-color:var(--border);}
+  .toggle-tabs{background:var(--card-2);border-color:var(--border);}
+  .sold-toggle{border-radius:18px;}
+
+  /* hero cards = the vivid gradient cards from the video, with a soft coloured glow */
+  .hero-half{color:#fff;border:1px solid rgba(255,255,255,.22);border-radius:26px;
+    box-shadow:0 18px 40px var(--glow,rgba(0,0,0,.25)), inset 0 1px 0 rgba(255,255,255,.35);
+    background:linear-gradient(135deg,var(--c1),var(--c2));}
+  .hero-half.avail{--c1:#F2A04C;--c2:#C25410;--glow:rgba(222,119,33,.34);background:linear-gradient(135deg,var(--c1),var(--c2));}
+  .hero-half.msp{--c1:#6F8EE8;--c2:#3446A8;--glow:rgba(70,95,200,.34);background:linear-gradient(135deg,var(--c1),var(--c2));}
+  .hero-half.sold{--c1:#43B39A;--c2:#17695A;--glow:rgba(40,150,125,.32);background:linear-gradient(135deg,var(--c1),var(--c2));}
+  .hero-half.spent{--c1:#F2A04C;--c2:#C25410;--glow:rgba(222,119,33,.34);background:linear-gradient(135deg,var(--c1),var(--c2));}
+  .hero-half.paid{--c1:#43B39A;--c2:#17695A;--glow:rgba(40,150,125,.32);background:linear-gradient(135deg,var(--c1),var(--c2));}
+  .hero-half.out{--c1:#9A86DC;--c2:#5037A6;--glow:rgba(110,85,200,.32);background:linear-gradient(135deg,var(--c1),var(--c2));}
+  .hero-half::before{background:radial-gradient(closest-side,rgba(255,255,255,.34),transparent 70%);width:220px;height:220px;right:-60px;top:-70px;}
+  .hero-half::after{color:#fff;}
+  .hero-half:hover{transform:translateY(-6px);box-shadow:0 26px 56px var(--glow,rgba(0,0,0,.3)), inset 0 1px 0 rgba(255,255,255,.4);}
+  .hero-half .lbl{color:rgba(255,255,255,.82);}
+  .hero-half .big{color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.18);}
+  .hero-half .sub2{color:rgba(255,255,255,.88);}
+  .hero-chip{background:rgba(255,255,255,.2);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
+  .hero-bar{background:rgba(255,255,255,.26) !important;}
+  .hero-bar .fill{background:#fff;}
+  .hero-half[data-drill]:hover::after{color:#fff;}
+
+  /* header: floating glass bar, pill nav like the video */
+  header.top{padding-top:20px;}
+  .logo-badge{background:#fff;}
+  .tabs{width:fit-content;max-width:100%;margin:26px auto 22px;border-radius:999px;padding:6px;gap:2px;justify-content:center;overflow-x:auto;}
+  .tab-btn{border-radius:999px;padding:9px 22px;color:var(--muted);}
+  .tab-btn:hover{background:var(--navy-pale);color:var(--ink);}
+  .tab-btn.active{background:#FFFFFF;color:#1D1713;box-shadow:0 6px 18px rgba(0,0,0,.18);}
+  html[data-theme="light"] .tab-btn.active,html:not([data-theme]) .tab-btn.active{background:#2A211B;color:#fff;box-shadow:0 8px 20px rgba(40,25,15,.28);}
+
+  /* solid layers where text scrolls underneath (sticky headers / columns, dropdowns, pop-up) */
+  .multiselect-panel{background:var(--solid);-webkit-backdrop-filter:none;backdrop-filter:none;}
+  .modal-box{background:var(--solid);border:1px solid var(--edge);border-radius:26px;}
+  thead th,.modal-table thead th{background:var(--solid-2);}
+  td.proj,tbody tr td.proj{background:var(--solid);}
+  tbody tr:nth-child(even) td.proj{background:var(--solid-2);}
+  tbody tr:hover td.proj{background:var(--solid-2);}
+  tfoot td,.modal-table tfoot td{background:var(--solid-2);}
+  .modal-overlay{background:rgba(12,8,6,.55);}
+  .modal-views button,.modal-search input{background:var(--card-2);}
+
+  /* left icon rail (desktop) / bottom dock (phone) */
+  .glass-rail{position:fixed;left:18px;top:50%;transform:translateY(-50%);z-index:60;width:56px;padding:10px 0;border-radius:28px;
+    display:flex;flex-direction:column;align-items:center;gap:6px;}
+  .glass-rail .gr-sep{width:26px;height:1px;background:var(--border);margin:4px 0;}
+  .glass-rail button{appearance:none;border:none;background:transparent;color:var(--muted);width:40px;height:40px;border-radius:50%;
+    display:grid;place-items:center;cursor:pointer;position:relative;transition:background-color .2s var(--ease), color .2s, transform .2s var(--ease), box-shadow .2s;}
+  .glass-rail button svg{width:19px;height:19px;}
+  .glass-rail button:hover{background:var(--navy-pale);color:var(--ink);transform:scale(1.08);}
+  .glass-rail button.on{background:linear-gradient(135deg,#F59A45,#DE7721);color:#fff;box-shadow:0 6px 16px rgba(222,119,33,.38);}
+  .glass-rail button::after{content:attr(data-tip);position:absolute;left:52px;top:50%;transform:translate(-6px,-50%);opacity:0;pointer-events:none;white-space:nowrap;
+    background:var(--solid);color:var(--ink);border:1px solid var(--edge);border-radius:10px;padding:5px 10px;font:600 11.5px 'Inter',sans-serif;
+    box-shadow:var(--shadow);transition:opacity .18s var(--ease), transform .18s var(--ease);}
+  .glass-rail button:hover::after{opacity:1;transform:translate(0,-50%);}
+  @media (min-width:1000px){ header.top,main{margin-left:auto;margin-right:auto;} body{padding-left:84px;} }
+  @media (max-width:999px){
+    .glass-rail{left:50%;top:auto;bottom:14px;transform:translateX(-50%);width:auto;flex-direction:row;padding:6px 10px;border-radius:999px;gap:4px;}
+    .glass-rail .gr-sep{width:1px;height:24px;margin:0 4px;}
+    .glass-rail button::after{display:none;}
+    body{padding-bottom:84px;}
+  }
+  @media print{.glass-rail,.glass-bg{display:none !important;} body{padding:0 !important;}}
+
+  /* smooth page / section entrance */
+  @keyframes gfade{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:none;}}
+  .section-title,.table-card{animation:gfade .6s var(--ease) both;}
+  html.no-motion .glass-bg i{animation:none !important;}
 </style>
 </head>
 <body>
@@ -681,6 +804,17 @@
     </div>
   </div>
 </div>
+<div class="glass-bg" aria-hidden="true"><i></i><i></i><i></i></div>
+<nav class="glass-rail" id="glassRail" aria-label="Quick navigation">
+  <button type="button" data-go="overview" data-tip="Overview" aria-label="Overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/></svg></button>
+  <button type="button" data-go="sales" data-tip="Sales" aria-label="Sales"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></button>
+  <button type="button" data-go="unsold" data-tip="Unsold" aria-label="Unsold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/></svg></button>
+  <button type="button" data-go="crm" data-tip="CRM" aria-label="CRM"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M18.5 14.6A6.2 6.2 0 0 1 21.5 20"/></svg></button>
+  <span class="gr-sep"></span>
+  <button type="button" data-act="filters" data-tip="Filters" aria-label="Filters"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
+  <button type="button" data-act="theme" data-tip="Light / Dark" aria-label="Switch light or dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8 9 9 0 1 0 20.2 14.6z"/></svg></button>
+  <button type="button" data-act="top" data-tip="Back to top" aria-label="Back to top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+</nav>
 <div id="appShell" style="display:block;">
 <header class="top">
   <div class="header-row">
@@ -5300,5 +5434,28 @@ Chart.defaults.plugins.tooltip.callbacks.footer = function(items){
 })();
 </script>
 <script>(function(){try{var a=document.querySelector('.logo-badge img'),b=document.getElementById('wmLogo');if(a&&b)b.src=a.src;}catch(e){}})();</script>
+<script>(function(){try{
+  var rail=document.getElementById('glassRail'); if(!rail) return;
+  var tab=function(p){return document.querySelector('.tab-btn[data-page="'+p+'"]');};
+  function sync(){
+    var act=document.querySelector('.tab-btn.active'), page=act&&act.getAttribute('data-page');
+    rail.querySelectorAll('[data-go]').forEach(function(b){
+      b.classList.toggle('on', b.getAttribute('data-go')===page);
+      var t=tab(b.getAttribute('data-go')); b.style.display = (t && t.style.display!=='none') ? '' : 'none';
+    });
+  }
+  rail.addEventListener('click',function(e){
+    var b=e.target.closest('button'); if(!b) return;
+    var go=b.getAttribute('data-go'), act=b.getAttribute('data-act');
+    if(go){ var t=tab(go); if(t) t.click(); }
+    else if(act==='filters'){ var f=document.querySelector('.filter-bar'); if(f) f.scrollIntoView({behavior:'smooth',block:'center'}); }
+    else if(act==='top'){ window.scrollTo({top:0,behavior:'smooth'}); }
+    else if(act==='theme'){ var tt=document.getElementById('themeToggle'); if(tt) tt.click(); }
+    setTimeout(sync,60);
+  });
+  var bar=document.querySelector('.tabs');
+  if(bar) new MutationObserver(sync).observe(bar,{attributes:true,subtree:true,attributeFilter:['class','style']});
+  sync();
+}catch(e){}})();</script>
 </body>
 </html>
