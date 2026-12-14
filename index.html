@@ -18,11 +18,11 @@
 <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" crossorigin>
+<link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js" crossorigin>
+<link rel="preload" as="script" href="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js" crossorigin>
+<link rel="preload" as="script" href="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js" crossorigin>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script><!-- only needed for upload / Excel download, so it must not block the first paint -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
 <style>
   :root{
     --navy:#262B6E;
@@ -766,6 +766,11 @@
   }
   @media print{.glass-rail,.glass-bg{display:none !important;} body{padding:0 !important;}}
 
+  /* open filter drop-downs must sit above everything below the filter bar (every glass card is its own stacking layer) */
+  .filter-bar{position:relative;z-index:40;}
+  .multiselect{position:relative;}
+  .multiselect.open{z-index:60;}
+  .multiselect-panel{z-index:200;background:var(--solid);}
   /* smooth page / section entrance */
   @keyframes gfade{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:none;}}
   .section-title,.table-card{animation:gfade .6s var(--ease) both;}
@@ -841,9 +846,9 @@
 <div class="watermark" aria-hidden="true"><img id="wmLogo" alt=""></div>
 <main>
 <div id="dashboardView">
-  <div class="dashboard-loading" id="dashboardLoading" style="display:none;"><span class="spin"></span>Loading dashboard data…</div>
+  <div class="dashboard-loading" id="dashboardLoading" style="display:flex;"><span class="spin"></span>Loading dashboard data…</div>
   <div class="last-updated-badge" id="lastUpdatedBadge" style="display:none;"></div>
-  <div class="upload-card" id="uploadCard">
+  <div class="upload-card" id="uploadCard" style="display:none;">
     <h2>Load this month's reports</h2>
     <p class="sub">Upload the two exports from IN4 ERP. Nothing leaves your browser — files are parsed locally.</p>
     <div class="upload-grid four">
@@ -1190,6 +1195,10 @@
   </div>
 </div>
 </main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
 <script>
 // build the header tick-rule
 (function(){
@@ -1508,6 +1517,16 @@ function groupIntoBatches(writes, maxBytes){
   if(current.length) groups.push(current);
   return groups;
 }
+async function gzipToB64(str){
+  const buf = new Uint8Array(await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  let bin = ''; for(let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function b64GunzipToText(b64){
+  const bin = atob(b64), u8 = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
 async function publishDashboardData(fileNames){
   const statusEl = document.getElementById('publishStatus');
   try{
@@ -1515,13 +1534,16 @@ async function publishDashboardData(fileNames){
     const sourceFiles = fileNames.filter(Boolean);
     const chunkCounts = {};
     const writes = [];
-    RAW_KEYS.forEach(k=>{
-      const parts = splitForFirestore(JSON.stringify(RAW[k]), FIRESTORE_CHUNK_MAX_BYTES);
+    const canZip = typeof CompressionStream !== 'undefined' && typeof Blob !== 'undefined';
+    for(const k of RAW_KEYS){
+      let text = JSON.stringify(RAW[k]);
+      if(canZip) text = await gzipToB64(text);   // gzip + base64: the data downloads ~6x smaller, so the dashboard opens much faster
+      const parts = splitForFirestore(text, FIRESTORE_CHUNK_MAX_BYTES);
       chunkCounts[k] = parts.length;
       parts.forEach((part, idx)=>{
         writes.push({ id: `chunk_${k}_${idx}`, data: part });
       });
-    });
+    }
     // Chunk documents commit first, split across as many batches as it takes to stay under
     // Firestore's per-request size ceiling; `meta` — the one document tryLoadPublishedData()
     // checks first — is written only after every chunk batch has succeeded, so a viewer can
@@ -1532,7 +1554,7 @@ async function publishDashboardData(fileNames){
       group.forEach(w => batch.set(DASH_COL.doc(w.id), { data: w.data }));
       await batch.commit();
     }
-    await DASH_COL.doc('meta').set({ generatedAt, sourceFiles, chunkCounts });
+    await DASH_COL.doc('meta').set(canZip ? { generatedAt, sourceFiles, chunkCounts, encoding:'gzip-b64' } : { generatedAt, sourceFiles, chunkCounts });
     lastPublished = { at: generatedAt, files: sourceFiles };
     updateLastUpdatedBadge();
     if(statusEl){
@@ -1589,7 +1611,7 @@ const DASH_CACHE = {
   async get(){ try{ const db = await this.open(); return await new Promise(res=>{ const r = db.transaction('kv').objectStore('kv').get('published'); r.onsuccess = ()=> res(r.result || null); r.onerror = ()=> res(null); }); }catch(e){ return null; } },
   async put(v){ try{ const db = await this.open(); db.transaction('kv','readwrite').objectStore('kv').put(v, 'published'); }catch(e){} }
 };
-function metaSignature(meta){ try{ return JSON.stringify([meta.generatedAt || null, meta.chunkCounts || null, meta.sourceFiles || null]); }catch(e){ return ''; } }
+function metaSignature(meta){ try{ return JSON.stringify([meta.generatedAt || null, meta.chunkCounts || null, meta.sourceFiles || null, meta.encoding || null]); }catch(e){ return ''; } }
 function applyPublishedRaw(newRAW, meta){
   RAW = newRAW;
   updateSectionVisibility();
@@ -1640,10 +1662,12 @@ async function tryLoadPublishedData(cachedSig){
       partsByKey[key][idx] = snaps[i].data().data;
     }
     const newRAW = {};
-    for(const k of RAW_KEYS){
+    await Promise.all(RAW_KEYS.map(async k=>{
       const parts = partsByKey[k];
-      newRAW[k] = parts ? JSON.parse(parts.join('')) : (k === 'stockDict' ? {} : []);
-    }
+      let text = parts ? parts.join('') : null;
+      if(text !== null && meta.encoding === 'gzip-b64') text = await b64GunzipToText(text);   // compressed publish
+      newRAW[k] = text !== null ? JSON.parse(text) : (k === 'stockDict' ? {} : []);
+    }));
     applyPublishedRaw(newRAW, meta);
     DASH_CACHE.put({ sig, raw: newRAW, meta: { generatedAt: meta.generatedAt || null, sourceFiles: meta.sourceFiles || [] } });
     return true;
@@ -1676,12 +1700,12 @@ async function initApp(){
   if(cached && cached.raw && cached.sig){
     try{ applyPublishedRaw(cached.raw, cached.meta || {}); showPublishedDashboard(); shownFromCache = true; }catch(e){ console.warn('cache render failed', e); }
   }
-  if(!shownFromCache) setStyle('dashboardLoading','display','flex'); // see the CSS comment above — otherwise this gap is a silent, unexplained pause
+  setStyle('dashboardLoading','display', shownFromCache ? 'none' : 'flex'); // see the CSS comment above — otherwise this gap is a silent, unexplained pause
   // 2) check Firestore: if a newer publish exists it replaces the cached copy, otherwise nothing is re-downloaded
   const loaded = await tryLoadPublishedData(shownFromCache ? cached.sig : null);
   setStyle('dashboardLoading','display','none');
   if(loaded) showPublishedDashboard();
-  // else: leave the default upload-card visible, nothing published yet
+  else if(!shownFromCache) setStyle('uploadCard','display','block');   // nothing published yet: show the upload card
 }
 initApp();
 // section nav — clicking scrolls to that section instead of hiding the others, since every
