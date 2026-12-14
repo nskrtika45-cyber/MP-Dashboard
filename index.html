@@ -14,8 +14,11 @@
 })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script><!-- only needed for upload / Excel download, so it must not block the first paint -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
@@ -569,9 +572,8 @@
   .modal-table tfoot td{background:var(--card-2);color:var(--ink);}
   .modal-close:hover{background:var(--card-2);color:var(--ink);}
 
-  @media (prefers-reduced-motion: reduce){
-    *,*::before,*::after{animation:none !important;transition:none !important;}
-  }
+  .val.rolling,.big.rolling{animation:rollin .5s var(--ease) both;font-variant-numeric:tabular-nums;}
+  @keyframes rollin{from{opacity:.35;transform:translateY(9px);filter:blur(2px);}to{opacity:1;transform:none;filter:none;}}
   @media print{
     html[data-theme="dark"]{--bg:#fff;--card:#fff;--card-2:#F6F7FB;--ink:#1B1F3B;--muted:#6B7194;--border:#E4E6F0;}
     header.top .top-actions{display:none;}
@@ -659,7 +661,7 @@
     --shadow-hover:0 18px 48px rgba(60,38,20,.18), inset 0 1px 0 rgba(255,255,255,.95);
     --glass:rgba(255,255,255,.55);
     --ch-card:#FFFFFF; --ch-grid:rgba(60,40,25,.09); --ch-label:#2A211B; --ch-tick:#6E645C; --ch-muted:#D9D0C8;
-    --blur:blur(22px) saturate(160%);
+    --blur:blur(14px) saturate(150%);
   }
   html[data-theme="dark"]{
     --bg:#171210; --card:rgba(255,255,255,.075); --card-2:rgba(255,255,255,.07); --border:rgba(255,255,255,.13);
@@ -675,15 +677,15 @@
   /* backdrop: warm blurred glow blobs that drift slowly (the "room" behind the glass in the video) */
   .glass-bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;
     background:linear-gradient(160deg,#F7F1EA,#EBE1D8 55%,#F3E9E1);transition:background .5s var(--ease);}
-  .glass-bg i{position:absolute;border-radius:50%;filter:blur(90px);opacity:.55;animation:gdrift 26s ease-in-out infinite alternate;transition:background .5s var(--ease), opacity .5s;}
-  .glass-bg i:nth-child(1){width:46vw;height:46vw;left:-12vw;top:-14vw;background:#FFB27A;}
-  .glass-bg i:nth-child(2){width:40vw;height:40vw;right:-10vw;top:22vh;background:#D9A5B4;animation-duration:32s;animation-delay:-8s;}
-  .glass-bg i:nth-child(3){width:42vw;height:42vw;left:26vw;bottom:-18vw;background:#A9CDBE;animation-duration:30s;animation-delay:-14s;}
+  .glass-bg i{position:absolute;border-radius:50%;opacity:.6;will-change:transform;animation:gdrift 26s ease-in-out infinite alternate;--b:#FFB27A;background:radial-gradient(closest-side,var(--b),transparent 72%);}
+  .glass-bg i:nth-child(1){width:60vw;height:60vw;left:-18vw;top:-20vw;--b:#FFB27A;}
+  .glass-bg i:nth-child(2){width:54vw;height:54vw;right:-16vw;top:14vh;--b:#D9A5B4;animation-duration:32s;animation-delay:-8s;}
+  .glass-bg i:nth-child(3){width:56vw;height:56vw;left:22vw;bottom:-26vw;--b:#A9CDBE;animation-duration:30s;animation-delay:-14s;}
   html[data-theme="dark"] .glass-bg{background:linear-gradient(160deg,#261D18,#151110 58%,#1E1611);}
-  html[data-theme="dark"] .glass-bg i{opacity:.42;}
-  html[data-theme="dark"] .glass-bg i:nth-child(1){background:#B8581F;}
-  html[data-theme="dark"] .glass-bg i:nth-child(2){background:#7A3446;}
-  html[data-theme="dark"] .glass-bg i:nth-child(3){background:#3B6A5A;}
+  html[data-theme="dark"] .glass-bg i{opacity:.5;}
+  html[data-theme="dark"] .glass-bg i:nth-child(1){--b:#B8581F;}
+  html[data-theme="dark"] .glass-bg i:nth-child(2){--b:#7A3446;}
+  html[data-theme="dark"] .glass-bg i:nth-child(3){--b:#3B6A5A;}
   @keyframes gdrift{from{transform:translate3d(0,0,0) scale(1);}to{transform:translate3d(5vw,4vh,0) scale(1.12);}}
 
   /* glass surfaces */
@@ -1575,11 +1577,35 @@ function updateSectionVisibility(){
   if(overviewBookingsHeader) overviewBookingsHeader.style.display = hasBookings ? '' : 'none';
   if(overviewBookingsSection) overviewBookingsSection.style.display = hasBookings ? '' : 'none';
 }
-async function tryLoadPublishedData(){
+/* ---- local cache of the published data (IndexedDB) ----
+   The published snapshot is ~3 MB spread over many Firestore documents. We keep the last copy in the browser,
+   show it immediately, then read only the small "meta" document to see whether a newer publish exists. */
+const DASH_CACHE = {
+  open(){ return new Promise((res, rej)=>{ try{
+    const rq = indexedDB.open('mpSalesDash', 1);
+    rq.onupgradeneeded = ()=> rq.result.createObjectStore('kv');
+    rq.onsuccess = ()=> res(rq.result); rq.onerror = ()=> rej(rq.error);
+  }catch(e){ rej(e); } }); },
+  async get(){ try{ const db = await this.open(); return await new Promise(res=>{ const r = db.transaction('kv').objectStore('kv').get('published'); r.onsuccess = ()=> res(r.result || null); r.onerror = ()=> res(null); }); }catch(e){ return null; } },
+  async put(v){ try{ const db = await this.open(); db.transaction('kv','readwrite').objectStore('kv').put(v, 'published'); }catch(e){} }
+};
+function metaSignature(meta){ try{ return JSON.stringify([meta.generatedAt || null, meta.chunkCounts || null, meta.sourceFiles || null]); }catch(e){ return ''; } }
+function applyPublishedRaw(newRAW, meta){
+  RAW = newRAW;
+  updateSectionVisibility();
+  lastPublished = { at: meta.generatedAt, files: meta.sourceFiles || [] };
+  filterState = { project:[], fy:[], month:[], dateFrom:'', dateTo:'', channel:'' };
+  populateFilterOptions();
+  applyFiltersAndRender();
+  updateLastUpdatedBadge();
+}
+async function tryLoadPublishedData(cachedSig){
   try{
     const metaDoc = await DASH_COL.doc('meta').get();
     if(!metaDoc.exists) return false;
     const meta = metaDoc.data();
+    const sig = metaSignature(meta);
+    if(cachedSig && cachedSig === sig) return true;   // the copy already on screen is the latest publish
     // chunkCounts (added alongside the byte-safe splitting in publishDashboardData) tells us how
     // many chunk_<key>_<n> documents to read for each key. Its absence means either this was
     // published before that change existed — fall back to the single chunk_<key> document those
@@ -1618,13 +1644,8 @@ async function tryLoadPublishedData(){
       const parts = partsByKey[k];
       newRAW[k] = parts ? JSON.parse(parts.join('')) : (k === 'stockDict' ? {} : []);
     }
-    RAW = newRAW;
-    updateSectionVisibility();
-    lastPublished = { at: meta.generatedAt, files: meta.sourceFiles || [] };
-    filterState = { project:[], fy:[], month:[], dateFrom:'', dateTo:'', channel:'' };
-    populateFilterOptions();
-    applyFiltersAndRender();
-    updateLastUpdatedBadge();
+    applyPublishedRaw(newRAW, meta);
+    DASH_CACHE.put({ sig, raw: newRAW, meta: { generatedAt: meta.generatedAt || null, sourceFiles: meta.sourceFiles || [] } });
     return true;
   }catch(err){
     console.error('Load published data failed', err);
@@ -1638,20 +1659,28 @@ async function tryLoadPublishedData(){
    Security Rules change this depends on. */
 function setStyle(id, prop, value){ const el = document.getElementById(id); if(el) el.style[prop] = value; }
 function removeEl(id){ const el = document.getElementById(id); if(el) el.remove(); }
+function showPublishedDashboard(){
+  setStyle('uploadCard','display','none');
+  setStyle('loadedBar','display','flex');
+  const namesEl = document.getElementById('loadedNames');
+  if(namesEl) namesEl.innerHTML = lastPublished.files.length
+    ? `Showing published dashboard (${lastPublished.files.join(' + ')})`
+    : 'Showing published dashboard';
+  setStyle('dashboard','display','block');
+}
 async function initApp(){
   removeEl('emptyState'); // only ever used by the old Management-only (no-upload) view; everyone now gets the upload-card view below
-  setStyle('dashboardLoading','display','flex'); // see the CSS comment above — otherwise this gap is a silent, unexplained pause
-  const loaded = await tryLoadPublishedData();
-  setStyle('dashboardLoading','display','none');
-  if(loaded){
-    setStyle('uploadCard','display','none');
-    setStyle('loadedBar','display','flex');
-    const namesEl = document.getElementById('loadedNames');
-    if(namesEl) namesEl.innerHTML = lastPublished.files.length
-      ? `Showing published dashboard (${lastPublished.files.join(' + ')})`
-      : 'Showing published dashboard';
-    setStyle('dashboard','display','block');
+  // 1) show the copy cached in this browser straight away (no network wait)
+  const cached = await DASH_CACHE.get();
+  let shownFromCache = false;
+  if(cached && cached.raw && cached.sig){
+    try{ applyPublishedRaw(cached.raw, cached.meta || {}); showPublishedDashboard(); shownFromCache = true; }catch(e){ console.warn('cache render failed', e); }
   }
+  if(!shownFromCache) setStyle('dashboardLoading','display','flex'); // see the CSS comment above — otherwise this gap is a silent, unexplained pause
+  // 2) check Firestore: if a newer publish exists it replaces the cached copy, otherwise nothing is re-downloaded
+  const loaded = await tryLoadPublishedData(shownFromCache ? cached.sig : null);
+  setStyle('dashboardLoading','display','none');
+  if(loaded) showPublishedDashboard();
   // else: leave the default upload-card visible, nothing published yet
 }
 initApp();
@@ -4284,6 +4313,7 @@ function renderGenericTableBody(opts){
   // silently losing left-alignment/sticky positioning for every row (not just the footer).
   const labelKey = columns[0].key;
   const state = sortStates[sortStateKey];
+  { const tb0 = document.getElementById(tbodyId); if(tb0 && tb0.offsetParent === null) return; }   // section is hidden: nothing to draw (saves ~25k DOM nodes + ~140 ms per render)
   const search = (document.getElementById(searchId).value||'').trim().toLowerCase();
   const fields = searchFields || ['project'];
   let rows = rowsSource.filter(r=> fields.some(f => (''+(r[f]||'')).toLowerCase().includes(search)));
@@ -5367,8 +5397,7 @@ Chart.defaults.plugins.tooltip.callbacks.footer = function(items){
 /* ============ LOOK & FEEL: light / dark toggle, chart palette, number count-up ============ */
 (function(){
   var root = document.documentElement;
-  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var still = root.classList.contains('no-motion') || reduce;
+  var still = root.classList.contains('no-motion');   // only automated test runs; the OS reduce-motion setting is deliberately ignored so numbers always roll
   function css(v){ return getComputedStyle(root).getPropertyValue(v).trim(); }
   function applyChartTheme(){
     if(typeof Chart === 'undefined') return;
@@ -5380,8 +5409,8 @@ Chart.defaults.plugins.tooltip.callbacks.footer = function(items){
     Chart.defaults.elements.bar.borderRadius = 6;
     Chart.defaults.plugins.tooltip.padding = 10;
     Chart.defaults.plugins.tooltip.cornerRadius = 10;
-    // charts animate in on first load only — redraws after a filter change stay instant (keeps filtering fast)
-    if(!still){ Chart.defaults.animation = { duration:700, easing:'easeOutQuart' }; setTimeout(function(){ Chart.defaults.animation = false; }, 5000); }
+    // charts animate on first load AND on every filter change, so the data visibly rolls to its new shape
+    if(!still){ Chart.defaults.animation = { duration:800, easing:'easeOutCubic' }; }
   }
   applyChartTheme();
   function setTheme(theme){
@@ -5401,18 +5430,25 @@ Chart.defaults.plugins.tooltip.callbacks.footer = function(items){
   var last = {};
   var numRe = /-?\d[\d,]*\.?\d*/g;
   function animate(el, key){
-    var txt = el.textContent, m = txt.match(numRe);
-    if(!m || m.length !== 1) return;
-    var raw = m[0], to = parseFloat(raw.replace(/,/g,'')); if(!isFinite(to)) return;
-    var dec = (raw.split('.')[1] || '').length;
-    var from = (key in last) ? last[key] : 0; last[key] = to;
-    if(from === to) return;
-    var pre = txt.slice(0, txt.indexOf(raw)), post = txt.slice(txt.indexOf(raw) + raw.length);
-    var t0 = performance.now(), dur = 800;
+    var txt = el.textContent, toks = txt.match(numRe);
+    if(!toks) return;
+    var to = toks.map(function(t){ return parseFloat(t.replace(/,/g,'')); });
+    if(to.some(function(n){ return !isFinite(n); })) return;
+    var prev = last[key]; last[key] = to;
+    var from = (prev && prev.length === to.length) ? prev : to.map(function(){ return 0; });
+    if(from.every(function(v,i){ return v === to[i]; })) return;
+    var decs = toks.map(function(t){ return (t.split('.')[1] || '').length; });
+    var parts = txt.split(numRe);                      // text between the numbers (₹, Cr, L, –, units ...)
+    var t0 = performance.now(), dur = 1000;
+    el.classList.add('rolling');
     (function step(now){
-      var p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3), v = from + (to - from) * e;
-      el.textContent = pre + v.toLocaleString('en-IN', { minimumFractionDigits:dec, maximumFractionDigits:dec }) + post;
-      if(p < 1) requestAnimationFrame(step); else el.textContent = txt;
+      var p = Math.max(0, Math.min(1, (now - t0) / dur)), e = 1 - Math.pow(1 - p, 4), out = parts[0];   // rAF timestamps can precede t0 -> clamp so a number never flashes negative
+      for(var i = 0; i < to.length; i++){
+        var v = from[i] + (to[i] - from[i]) * e;
+        out += v.toLocaleString('en-IN', { minimumFractionDigits:decs[i], maximumFractionDigits:decs[i] }) + parts[i+1];
+      }
+      el.textContent = out;
+      if(p < 1) requestAnimationFrame(step); else { el.textContent = txt; el.classList.remove('rolling'); }
     })(t0);
   }
   function scan(host){
