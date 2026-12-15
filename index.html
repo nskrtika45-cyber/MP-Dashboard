@@ -797,10 +797,10 @@
   .seg button.on{background:var(--acc-grad);color:#fff;}
   html[data-theme="dark"] .seg button.on{background:var(--acc-grad);}
   .dock,.pop,.dock-more{background:var(--solid);}
-  html, body{font-family:'Outfit','Inter',sans-serif;}
+  html, body{font-family:'Inter',sans-serif;}
   body{background:var(--app-bg) fixed;color:var(--ink);padding:0 !important;letter-spacing:.005em;}
   body button, body input, body select, body textarea{font-family:inherit;}
-  h1,h2,h3,.display,.num{font-family:'Outfit','Inter',sans-serif;}
+  h1,h2,h3,.display,.num{font-family:'Inter',sans-serif;}
   .glass-rail,header.top,.tabs,.loaded-bar{display:none !important;}
 
   /* ---------- app frame ---------- */
@@ -912,7 +912,7 @@
 
   /* ---------- page head ---------- */
   .page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:14px 4px 18px;}
-  .page-head h1{font-size:30px;line-height:1.15;font-weight:500;letter-spacing:-.01em;margin:0 0 6px;color:var(--ink);}
+  .page-head h1{font-size:30px;line-height:1.15;font-weight:800;letter-spacing:-.01em;margin:0 0 6px;color:var(--ink);}
   .page-head p{margin:0;color:var(--muted);font-size:14.5px;}
   .ph-actions{display:flex;gap:10px;align-items:center;flex-shrink:0;}
   .icon-btn{appearance:none;width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:grid;place-items:center;cursor:pointer;box-shadow:var(--shadow);position:relative;transition:background .18s,border-color .18s;}
@@ -932,23 +932,34 @@
   .card,.chart-card,.kpi,.filter-bar,.upload-card,.glossary,.recon,.last-updated-badge,.dashboard-loading,.table-card,.sync-banner{
     background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow);
     -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);color:var(--ink);}
-  .kpi{border-radius:var(--r-md);}
-  .kpi::before{display:none;}
-  .kpi .lbl{color:var(--muted);font-weight:400;letter-spacing:.02em;text-transform:none;font-size:13px;}
-  .kpi .val{font-family:'Outfit',sans-serif;font-weight:500;font-size:25px;letter-spacing:-.01em;color:var(--ink);}
-  .kpi .sub{color:var(--muted);font-size:12.5px;}
-  .kpi .sub b{color:var(--accent);font-weight:500;}
-  .kpi[data-drill]:hover{transform:translateY(-2px);box-shadow:var(--shadow-hover);border-color:var(--line-2);}
+  .kpi{border-radius:18px;padding:16px 16px 14px;transition:transform .45s cubic-bezier(.34,1.56,.64,1), box-shadow .3s var(--ease), border-color .3s;}
+  .kpi::before{display:block;content:"";position:absolute;left:0;top:0;right:0;bottom:auto;width:100%;height:3px;background:linear-gradient(90deg,var(--accent),var(--accent-2));opacity:.9;}
+  .kpi .lbl{color:var(--muted);font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:11px;}
+  .kpi .val{font-family:'Inter',sans-serif;font-weight:800;font-size:23px;letter-spacing:-.02em;color:var(--ink);}
+  .kpi .sub{color:var(--muted);font-size:12px;}
+  .kpi .sub b{color:var(--ink);font-weight:800;}
+  .kpi[data-drill]:hover{transform:translateY(-6px) scale(1.015);box-shadow:var(--shadow-hover);border-color:var(--accent);}
+  .kpi[data-drill]:active{transform:translateY(-2px) scale(.99);}
   .kpi[data-drill]:hover::after{color:var(--accent);}
+  .hero-half{transition:transform .5s cubic-bezier(.34,1.56,.64,1), box-shadow .3s var(--ease);}
+  .hero-half:hover{transform:translateY(-8px) scale(1.02);}
+  .hero-half:active{transform:translateY(-3px) scale(.99);}
+  /* wobble: tiles shake gently side to side as they lift under the cursor */
+  @keyframes wobbleKpi{0%{transform:translateY(0) rotate(0) scale(1);}18%{transform:translateY(-8px) rotate(-2.4deg) scale(1.03);}36%{transform:translateY(-7px) rotate(2deg) scale(1.025);}54%{transform:translateY(-6px) rotate(-1.3deg) scale(1.02);}72%{transform:translateY(-6px) rotate(.7deg) scale(1.017);}100%{transform:translateY(-6px) rotate(0) scale(1.015);}}
+  @keyframes wobbleHero{0%{transform:translateY(0) rotate(0) scale(1);}18%{transform:translateY(-10px) rotate(-1.6deg) scale(1.03);}36%{transform:translateY(-9px) rotate(1.3deg) scale(1.025);}54%{transform:translateY(-8px) rotate(-.9deg) scale(1.022);}72%{transform:translateY(-8px) rotate(.45deg) scale(1.02);}100%{transform:translateY(-8px) rotate(0) scale(1.02);}}
+  .kpi[data-drill]:hover{animation:wobbleKpi .7s cubic-bezier(.3,.7,.4,1) both;}
+  .hero-half[data-drill]:hover,.hero-half:hover{animation:wobbleHero .8s cubic-bezier(.3,.7,.4,1) both;}
+  .kpi[data-drill]:active,.hero-half:active{animation:none;}
   .kpi-group-label{color:var(--faint);font-weight:500;letter-spacing:.11em;font-size:11px;}
   .chart-card{padding:20px 22px;}
   .chart-card:hover{transform:none;box-shadow:var(--shadow);}
-  .chart-card h3{font-family:'Outfit',sans-serif;font-weight:500;font-size:15.5px;color:var(--ink);margin-bottom:16px;}
+  .chart-card h3{font-family:'Inter',sans-serif;font-weight:700;font-size:15.5px;color:var(--ink);margin-bottom:16px;}
   .chart-note{color:var(--muted);}
-  .section-title{margin:40px 4px 16px;}
+  .section-title{margin:40px 4px 14px;}
   .section-title.first{margin-top:28px;}
-  .section-title h2,.section-title.group h2{font-family:'Outfit',sans-serif;font-size:26px;font-weight:500;letter-spacing:-.01em;text-transform:none;color:var(--ink);background:none;-webkit-background-clip:initial;background-clip:initial;}
-  .section-title .line,.section-title.group .line{display:none;}
+  .section-title h2{font-family:'Inter',sans-serif;font-weight:800;color:var(--ink);}
+  .section-title.group h2{font-size:22px;font-weight:800;letter-spacing:-.01em;text-transform:none;background:linear-gradient(90deg,var(--accent),var(--accent-2));-webkit-background-clip:text;background-clip:text;color:transparent;}
+  .section-title.group .line{display:block;background:linear-gradient(90deg,var(--accent),transparent);opacity:.35;}
   .section-title,.page,.page-head{scroll-margin-top:96px;}
   .filter-bar{padding:14px 16px;border-radius:var(--r-lg);gap:12px;}
   .filter-field label{color:var(--muted);font-weight:400;letter-spacing:.02em;text-transform:none;font-size:12.5px;}
@@ -962,16 +973,16 @@
   .last-updated-badge,.recon{border-radius:var(--r-md);}
   .last-updated-badge .dot{background:#22C55E;}
   .upload-card{padding:26px 28px;}
-  .upload-card h2{font-family:'Outfit',sans-serif;font-weight:500;font-size:22px;color:var(--ink);}
+  .upload-card h2{font-family:'Inter',sans-serif;font-weight:500;font-size:22px;color:var(--ink);}
   .drop{background:var(--surface-2);border:1.5px dashed var(--line-2);border-radius:var(--r-md);}
   .drop:hover{border-color:var(--accent);background:var(--surface-2);transform:none;}
   .drop.filled{border-color:#22C55E;border-style:solid;background:rgba(34,197,94,.07);}
   .drop .label{color:var(--muted);font-weight:500;}
   .glossary{padding:20px 22px;font-size:13.5px;line-height:1.6;color:var(--muted);}
-  .glossary h3{font-family:'Outfit',sans-serif;font-weight:500;font-size:17px;}
+  .glossary h3{font-family:'Inter',sans-serif;font-weight:500;font-size:17px;}
   .glossary b{color:var(--ink);font-weight:500;}
   .modal-box{background:var(--solid);border:1px solid var(--edge);border-radius:24px;box-shadow:var(--pop-shadow);}
-  .modal-header h3{font-family:'Outfit',sans-serif;font-weight:500;color:var(--ink);}
+  .modal-header h3{font-family:'Inter',sans-serif;font-weight:500;color:var(--ink);}
   .modal-table thead th{background:var(--solid-2);color:var(--ink);font-weight:500;}
   .modal-table tfoot td{background:var(--solid-2);color:var(--ink);}
   .modal-table tbody tr:hover{background:var(--surface-3);}
@@ -1022,6 +1033,8 @@
   @media (max-width:980px){ .dk-scroll{gap:2px;} }
   .ph-eyebrow{margin:0 0 6px !important;font-size:11.5px !important;letter-spacing:.14em;text-transform:uppercase;color:var(--accent) !important;font-weight:500;}
   .nb[hidden]{display:none;}
+  body.wm-off .watermark{display:none;}
+  #wmToggle .i-eyeoff{display:none;} #wmToggle.off .i-eye{display:none;} #wmToggle.off .i-eyeoff{display:block;} #wmToggle.off{color:var(--muted);}
   .chart-grid>*,.hero-split>*,.kpi-grid>*{min-width:0;} .chart-grid{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);} .chart-grid.one{grid-template-columns:minmax(0,1fr);}
   @media (max-width:900px){.chart-grid{grid-template-columns:minmax(0,1fr);}}
   .watermark{z-index:5;}
@@ -1095,7 +1108,8 @@
   <div class="page-head" id="sec-home">
     <div><p class="ph-eyebrow">Created by ERP Team Saravanan</p><h1>Sales and CRM Dashboard</h1><p>Bookings, collections, unsold inventory and CRM &mdash; live from IN4 ERP.</p></div>
     <div class="ph-actions">
-      <button type="button" class="icon-btn" id="phAudit" title="Data Audit" aria-label="Data Audit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <button type="button" class="icon-btn" id="wmToggle" title="Hide logo watermark" aria-label="Show or hide logo watermark"><svg class="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg><svg class="i-eyeoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5c1.5 0 2.9.4 4.1 1M21.5 12S18 18.5 12 18.5c-1.5 0-2.9-.4-4.1-1"/><circle cx="12" cy="12" r="2.8"/><path d="M3.5 3.5l17 17"/></svg></button>
+      <button type="button" class="icon-btn" id="phPrint" title="Print / save as PDF" aria-label="Print or save as PDF"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7.5" rx="2"/><path d="M7.5 14h9v6h-9z"/></svg></button>
       <button type="button" class="icon-btn" id="phDownload" title="Download all data (.xlsx)" aria-label="Download all data"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5"/><path d="M4.5 19.5h15"/></svg></button>
       <button type="button" class="btn btn-accent" id="phUpload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg><span>Upload new files</span></button>
     </div>
@@ -5797,6 +5811,8 @@ Chart.defaults.plugins.tooltip.callbacks.footer = function(items){
     menu:'<path d="M4.5 7h15M4.5 12h15M4.5 17h15"/>',
   };
 
+  IC.moon = '<path d="M20 14.5A8 8 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>';
+  IC.sun = '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/>';
   IC.users = '<circle cx="9" cy="8" r="3.2"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M18.5 14.6A6.2 6.2 0 0 1 21.5 20"/>';
   IC.tag = '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>';
   const PAGES = ['overview','sales','unsold','crm'];
@@ -5815,7 +5831,8 @@ Chart.defaults.plugins.tooltip.callbacks.footer = function(items){
     {id:'audit',    label:'Data Audit',     icon:'shield',   act:()=>$('dataAuditBtn').click()},
     {id:'upload',   label:'Upload new files', short:'Upload', icon:'upload', act:()=>{ $('changeBtn').click(); const u=$('uploadCard'); if(u) u.scrollIntoView({block:'start'}); }},
     {id:'download', label:'Download data',  icon:'download', act:()=>$('exportBtn').click()},
-    {id:'print',    label:'Print report',   icon:'printer',  act:()=>$('printBtn').click()},
+    {id:'theme',    label:'Dark mode',      icon:'moon',     act:()=>$('themeToggle').click()},
+    {id:'print',    label:'Print / PDF',    icon:'printer',  act:()=>$('printBtn').click()},
   ];
   const esc2 = t => (''+t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
   const item = (n, cls) => `<button type="button" class="${cls}" data-nav="${n.id}" title="${esc2(n.label)}" aria-label="${esc2(n.label)}">${SVG(IC[n.icon])}<span class="nl">${esc2(cls==='dk-item' ? (n.short||n.label) : n.label)}</span>${n.badge?`<span class="nb" data-badge="${n.badge}" hidden></span>`:''}</button>`;
@@ -5908,7 +5925,18 @@ Chart.defaults.plugins.tooltip.callbacks.footer = function(items){
   $('tbUpload').addEventListener('click', ()=>go('upload'));
   $('phUpload').addEventListener('click', ()=>go('upload'));
   $('bellBtn').addEventListener('click', ()=>$('dataAuditBtn').click());
-  $('phAudit').addEventListener('click', ()=>$('dataAuditBtn').click());
+  $('phPrint').addEventListener('click', ()=>$('printBtn').click());
+  // eye button: show / hide the logo watermark (remembered)
+  const wmb = $('wmToggle'); let wmOn = get('mpWm','1')!=='0';
+  function applyWm(){ document.body.classList.toggle('wm-off', !wmOn); wmb.classList.toggle('off', !wmOn); wmb.title = wmOn ? 'Hide logo watermark' : 'Show logo watermark'; }
+  wmb.addEventListener('click', ()=>{ wmOn = !wmOn; put('mpWm', wmOn?'1':'0'); applyWm(); });
+  applyWm();
+  // sidebar "Dark mode" entry follows the theme
+  function syncThemeItem(){
+    const dark = document.documentElement.getAttribute('data-theme')==='dark';
+    document.querySelectorAll('[data-nav="theme"]').forEach(b=>{ const l=b.querySelector('.nl'); if(l) l.textContent = dark?'Light mode':'Dark mode'; b.title = dark?'Light mode':'Dark mode'; const sv=b.querySelector('svg'); if(sv) sv.innerHTML = dark?IC.sun:IC.moon; });
+  }
+  new MutationObserver(syncThemeItem).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']}); syncThemeItem();
   $('phDownload').addEventListener('click', ()=>$('exportBtn').click());
   // ---- search: a section name jumps there; anything else filters the dashboard to the matching project(s) ----
   const gs = $('gSearch');
