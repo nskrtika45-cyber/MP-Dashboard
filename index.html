@@ -2017,9 +2017,21 @@ async function tryLoadPublishedData(cachedSig){
    Security Rules change this depends on. */
 function setStyle(id, prop, value){ const el = document.getElementById(id); if(el) el.style[prop] = value; }
 function removeEl(id){ const el = document.getElementById(id); if(el) el.remove(); }
+// Once the upload form has been opened (by a person, or by the sync tool via ?upload=1), the background
+// load of the published dashboard must not close it again — that race made the form vanish mid-upload.
+let uploadOpened = false;
+function openUploadCard(){
+  uploadOpened = true;
+  document.getElementById('uploadCard').style.display = 'block';
+  document.getElementById('loadedBar').style.display = 'none';
+  document.getElementById('publishStatus').style.display = 'none';
+}
+const FORCE_UPLOAD = /[?&](upload|sync)(=|&|$)/.test(location.search) || location.hash === '#upload';
 function showPublishedDashboard(){
-  setStyle('uploadCard','display','none');
-  setStyle('loadedBar','display','flex');
+  if(!uploadOpened){
+    setStyle('uploadCard','display','none');
+    setStyle('loadedBar','display','flex');
+  }
   const namesEl = document.getElementById('loadedNames');
   if(namesEl) namesEl.innerHTML = lastPublished.files.length
     ? `Showing published dashboard (${lastPublished.files.join(' + ')})`
@@ -2039,7 +2051,7 @@ async function initApp(){
   const loaded = await tryLoadPublishedData(shownFromCache ? cached.sig : null);
   setStyle('dashboardLoading','display','none');
   if(loaded) showPublishedDashboard();
-  else if(!shownFromCache) setStyle('uploadCard','display','block');   // nothing published yet: show the upload card
+  else if(!shownFromCache) openUploadCard();   // nothing published yet: show the upload card
 }
 initApp();
 // section nav — clicking scrolls to that section instead of hiding the others, since every
@@ -2327,11 +2339,8 @@ document.getElementById('genBtn').addEventListener('click', async ()=>{
     errEl.style.display='block';
   }
 });
-document.getElementById('changeBtn').addEventListener('click', ()=>{
-  document.getElementById('uploadCard').style.display='block';
-  document.getElementById('loadedBar').style.display='none';
-  document.getElementById('publishStatus').style.display='none';
-});
+document.getElementById('changeBtn').addEventListener('click', openUploadCard);
+if(FORCE_UPLOAD) openUploadCard();   // sync tool / bookmark: open the upload form straight away
 document.getElementById('printBtn').addEventListener('click', ()=> window.print());
 /* ============ PARSING LOGIC ============ */
 function sheetToRows(ws){
