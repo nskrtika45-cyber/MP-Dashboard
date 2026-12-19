@@ -1793,18 +1793,72 @@ async function b64GunzipToText(b64){
   for(let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   return await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 }
+// ---- visible publish status: the upload card hides as soon as the dashboard is generated, so progress,
+// success and failure are reported in a toast that stays on screen (errors stay until dismissed or retried) ----
+let _toastTimer = 0, _lastPublishNames = null;
+function syncToast(kind, msg, retry){
+  let t = document.getElementById('syncToast');
+  if(!t){
+    t = document.createElement('div'); t.id = 'syncToast'; t.setAttribute('role','status');
+    t.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:400;max-width:min(440px,calc(100vw - 36px));padding:14px 16px;border-radius:16px;font:500 13.5px/1.45 Inter,sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.28);display:flex;gap:12px;align-items:flex-start;color:#fff;';
+    document.body.appendChild(t);
+  }
+  clearTimeout(_toastTimer);
+  t.style.background = kind === 'err' ? 'linear-gradient(135deg,#D9534F,#A32A2A)' : kind === 'ok' ? 'linear-gradient(135deg,#43B39A,#17695A)' : 'linear-gradient(135deg,#F59A45,#DE7721)';
+  t.innerHTML = '';
+  const txt = document.createElement('div'); txt.style.flex = '1'; txt.textContent = msg; t.appendChild(txt);
+  if(kind === 'err'){
+    const rb = document.createElement('button'); rb.type = 'button'; rb.textContent = 'Retry';
+    rb.style.cssText = 'border:none;border-radius:10px;padding:6px 12px;font:700 12.5px Inter,sans-serif;cursor:pointer;background:#fff;color:#A32A2A;';
+    rb.onclick = () => { if(_lastPublishNames) publishDashboardData(_lastPublishNames); };
+    const cb = document.createElement('button'); cb.type = 'button'; cb.textContent = '\u2715'; cb.setAttribute('aria-label','Dismiss');
+    cb.style.cssText = 'border:none;background:transparent;color:#fff;font-size:16px;cursor:pointer;padding:2px 4px;';
+    cb.onclick = () => { t.style.display = 'none'; };
+    t.appendChild(rb); t.appendChild(cb);
+  }
+  t.style.display = 'flex';
+  if(kind === 'ok') _toastTimer = setTimeout(()=>{ t.style.display = 'none'; }, 7000);
+}
+function explainPublishError(err){
+  const code = (err && (err.code || '')) + '', msg = (err && err.message) || String(err);
+  if(/permission-denied/.test(code) || /insufficient permissions/i.test(msg)) return 'Firestore refused the write (permission denied). In the Firebase console, open Firestore > Rules and allow read and write on the dashboardData collection, then press Retry.';
+  if(/resource-exhausted/.test(code) || /quota/i.test(msg)) return 'Firestore daily quota is used up (free plan: 20,000 writes / 50,000 reads a day). Try again tomorrow or upgrade the Firebase plan.';
+  if(/unavailable|network|offline|failed to fetch/i.test(code + ' ' + msg) || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 'Could not reach Firebase (network problem). Check the internet connection or any firewall/VPN blocking firestore.googleapis.com, then press Retry.';
+  if(/invalid-argument|payload|size/i.test(code + ' ' + msg)) return 'Firestore rejected the data size (' + msg + '). Press Retry; if it repeats, send me this message.';
+  return msg;
+}
+async function withRetry(fn, tries){
+  let last;
+  for(let i = 0; i < tries; i++){
+    try{ return await fn(); }catch(e){
+      last = e; const c = (e && e.code) || '';
+      if(/permission-denied|invalid-argument|resource-exhausted/.test(c)) break;   // retrying cannot fix these
+      await new Promise(r => setTimeout(r, 800 * (i + 1)));
+    }
+  }
+  throw last;
+}
 async function publishDashboardData(fileNames){
   const statusEl = document.getElementById('publishStatus');
+  _lastPublishNames = fileNames;
+  syncToast('busy', 'Publishing to the live dashboard\u2026');
   try{
     const generatedAt = new Date().toISOString();
     const sourceFiles = fileNames.filter(Boolean);
     const chunkCounts = {};
     const writes = [];
-    const canZip = typeof CompressionStream !== 'undefined' && typeof Blob !== 'undefined';
+    let canZip = typeof CompressionStream !== 'undefined' && typeof Blob !== 'undefined' && typeof Response !== 'undefined';
+    const texts = {};
     for(const k of RAW_KEYS){
       let text = JSON.stringify(RAW[k]);
-      if(canZip) text = await gzipToB64(text);   // gzip + base64: the data downloads ~6x smaller, so the dashboard opens much faster
-      const parts = splitForFirestore(text, FIRESTORE_CHUNK_MAX_BYTES);
+      if(canZip){
+        try{ text = await gzipToB64(text); }catch(zerr){ console.warn('gzip unavailable, publishing uncompressed', zerr); canZip = false; }
+      }
+      texts[k] = text;
+    }
+    if(!canZip){ for(const k of RAW_KEYS) texts[k] = JSON.stringify(RAW[k]); }   // never mix compressed and plain chunks
+    for(const k of RAW_KEYS){
+      const parts = splitForFirestore(texts[k], FIRESTORE_CHUNK_MAX_BYTES);
       chunkCounts[k] = parts.length;
       parts.forEach((part, idx)=>{
         writes.push({ id: `chunk_${k}_${idx}`, data: part });
@@ -1815,24 +1869,38 @@ async function publishDashboardData(fileNames){
     // checks first — is written only after every chunk batch has succeeded, so a viewer can
     // never see `meta` pointing at a publish that's only partially written. If any chunk batch
     // fails, `meta` keeps pointing at the previous, fully-written publish instead.
-    for(const group of groupIntoBatches(writes, FIRESTORE_BATCH_MAX_BYTES)){
-      const batch = db.batch();
-      group.forEach(w => batch.set(DASH_COL.doc(w.id), { data: w.data }));
-      await batch.commit();
+    const groups = groupIntoBatches(writes, FIRESTORE_BATCH_MAX_BYTES);
+    let done = 0;
+    for(const group of groups){
+      await withRetry(async ()=>{
+        const batch = db.batch();
+        group.forEach(w => batch.set(DASH_COL.doc(w.id), { data: w.data }));
+        await batch.commit();
+      }, 3);
+      done++; syncToast('busy', 'Publishing to the live dashboard\u2026 (' + done + ' of ' + groups.length + ')');
     }
-    await DASH_COL.doc('meta').set(canZip ? { generatedAt, sourceFiles, chunkCounts, encoding:'gzip-b64' } : { generatedAt, sourceFiles, chunkCounts });
+    const metaDoc = canZip ? { generatedAt, sourceFiles, chunkCounts, encoding:'gzip-b64' } : { generatedAt, sourceFiles, chunkCounts };
+    await withRetry(()=>DASH_COL.doc('meta').set(metaDoc), 3);
+    // read it back from the server so "Published" really means the live copy changed
+    try{
+      const back = await DASH_COL.doc('meta').get({ source:'server' });
+      if(back && back.exists && back.data().generatedAt !== generatedAt) throw new Error('The server still shows the previous publish');
+    }catch(verr){ if(verr && verr.message === 'The server still shows the previous publish') throw verr; console.warn('could not verify publish', verr); }
     lastPublished = { at: generatedAt, files: sourceFiles };
     updateLastUpdatedBadge();
+    syncToast('ok', 'Published \u2014 everyone with the link now sees this data.');
     if(statusEl){
       statusEl.className = 'publish-status ok';
-      statusEl.textContent = 'Published — Management can now see this data.';
+      statusEl.textContent = 'Published \u2014 Management can now see this data.';
       statusEl.style.display = 'block';
     }
   }catch(err){
     console.error('Publish failed', err);
+    const why = explainPublishError(err);
+    syncToast('err', 'Publishing failed: ' + why, true);
     if(statusEl){
       statusEl.className = 'publish-status err';
-      statusEl.textContent = 'Publishing failed (' + err.message + '). Check your connection and Firestore rules, then try again.';
+      statusEl.textContent = 'Publishing failed (' + why + ')';
       statusEl.style.display = 'block';
     }
   }
